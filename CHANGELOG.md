@@ -5,27 +5,60 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.1] - 2026-09-24
+## [Unreleased]
+
+## [0.2.1] - 2026-12-20
+
+### Security
+- Enabled TLS verification by default for `siakad.polinema.ac.id` with optional `LMS_POLINEMA_CA_BUNDLE` support across all hosts.
+- Enforced HTTPS on configured base URLs, SLC gateway handshakes, and Moodle/attachment links with parsed host, port, and scheme checks.
+- Scoped session cookies to exact HTTPS hostnames, restricted forwarded SSO cookies, refused symlinks, and made credential/session writes atomic (`fchmod` `0o600`).
+- Stopped logging raw student NIM during authentication.
+
+### Fixed
+- Made Moodle session validation asynchronous with version-guarded caching and single-flight refresh locking.
+- Added Moodle login-redirect detection with retry-once recovery and clean sibling task cancellation.
+- Expanded `~` in `LMS_POLINEMA_SESSION_DIR`, used monotonic clocks for TTL caches, enforced UTF-8 reads, and removed import-time directory creation.
 
 ### Changed
-- Migrated authentication and session refresher from Playwright/Chromium to pure async HTTP (`httpx`).
-- Removed `playwright` dependency and Chromium browser download requirement.
-- Replaced browser automation with direct HTTP requests, eliminating headless startup overhead.
-- Reduced runtime memory footprint from ~350MB to <15MB.
-- Replaced worker thread execution with native async session refresh.
+- Annotated all five MCP tools with `readOnlyHint: true`.
+- Upgraded locked dependencies (`mcp` 2.4.0, `httpx` 0.29.0, `pydantic` 2.14.4) and migrated dev tooling to PEP 735 `[dependency-groups]`.
+- Updated `README.md` and `.env.example` to accurately document process-env configuration, TLS behavior, and known limitations.
 
-## [0.1.0] - 2026-09-17
+### Removed
+- Unused `lxml` dependency and dead `NetworkError` exception.
 
-Initial release.
+## [0.2.0] - 2026-09-24
 
-### Features
-- `lms_list_courses`: enrolled courses for the active semester
-- `lms_list_assignments`: assignment summaries, optionally filtered by course
-- `lms_get_assignment_detail`: assignment instructions, attachments, and submission status
-- `lms_list_materials`: course material links and metadata
-- `lms_check_deadlines`: deadline summary across all enrolled courses
-- Self-healing session: automatic re-authentication when cookies expire
-- Async HTML scraping via `httpx` + `BeautifulSoup` with `asyncio.gather` concurrency
-- Pydantic v2 domain models with strict typing
-- In-memory TTL cache for course listings and session validation
-- Configuration via environment variables or `.env` file
+### Changed
+- Migrated authentication and session refresh from Playwright/Chromium to pure async HTTP (`httpx`).
+- Narrowed exception handling across auth and scraper services.
+- Used a cross-platform desktop browser `User-Agent` header for SIAKAD login requests.
+
+### Removed
+- `playwright` dependency and Chromium browser download requirement.
+
+## [0.1.1] - 2026-09-17
+
+### Changed
+- Offloaded session refresh to a worker thread and bounded Moodle scraper concurrency.
+- Derived HTTP client `User-Agent` version from package metadata.
+
+### Fixed
+- Improved headless SSO and Moodle session handshake reliability, including login alert visibility checks.
+
+### Security
+- Hardened credential and session file permissions (`0o600` / `0o700`) and enforced HTTPS for SIAKAD login.
+
+## [0.1.0] - 2026-09-15
+
+### Added
+- Initial MCP server with five read-only tools: `lms_list_courses`, `lms_list_assignments`, `lms_get_assignment_detail`, `lms_list_materials`, and `lms_check_deadlines`.
+- Automated Playwright-based session refresh across SIAKAD, SPADA, and Moodle, plus interactive `auth.py` setup.
+- In-memory TTL caching and `LMS_POLINEMA_*` environment variable configuration.
+
+[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/hafidzrafi/lms-polinema-mcp/releases/tag/v0.1.0
