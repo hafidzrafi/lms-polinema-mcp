@@ -44,13 +44,12 @@ def main() -> None:
         print("\nOperation canceled.")
         sys.exit(130)
 
-    store.save(nim, password)
-    print("Credentials stored.")
     print("Starting authentication via HTTP client...")
 
     refresher = SessionRefresher(store, session_mgr)
     try:
-        refresher.refresh()
+        refresher.refresh(credentials=(nim, password))
+        store.save(nim, password)
         print(f"Authentication successful. Session saved to {settings.session_dir}")
     except AuthenticationError as exc:
         print(f"Authentication failed: {exc}")

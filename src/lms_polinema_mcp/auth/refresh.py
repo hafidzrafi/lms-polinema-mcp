@@ -65,7 +65,9 @@ class SessionRefresher:
         self.credential_store = credential_store
         self.session_manager = session_manager
 
-    async def refresh_async(self) -> tuple[str, str]:
+    async def refresh_async(
+        self, credentials: tuple[str, str] | None = None
+    ) -> tuple[str, str]:
         """Execute 4-step pure HTTP authentication chain.
 
         1. Login to SIAKAD via AJAX POST (TLS verified by default).
@@ -73,7 +75,9 @@ class SessionRefresher:
         3. Discover an HTTPS Moodle course bridge link matching Moodle host.
         4. Follow the bridge link to establish an authenticated MoodleSession.
         """
-        nim, password = self.credential_store.load()
+        nim, password = (
+            credentials if credentials is not None else self.credential_store.load()
+        )
         logger.info("Initiating pure HTTP authentication flow.")
 
         login_url = f"{settings.siakad_base_url}/login"
@@ -243,6 +247,6 @@ class SessionRefresher:
             )
         return moodle_session
 
-    def refresh(self) -> tuple[str, str]:
+    def refresh(self, credentials: tuple[str, str] | None = None) -> tuple[str, str]:
         """Synchronous wrapper for CLI utilities."""
-        return asyncio.run(self.refresh_async())
+        return asyncio.run(self.refresh_async(credentials=credentials))

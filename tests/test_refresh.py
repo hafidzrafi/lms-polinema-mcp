@@ -427,3 +427,74 @@ async def test_refresh_async_reuses_lms_client_when_ca_bundle_set(
     assert len(created_kwargs) == 2
     assert moodle == "moodle_val"
     assert spada == "spada_val"
+
+
+@pytest.mark.asyncio
+async def test_refresh_async_split_tls_creates_third_moodle_client(
+    mock_credential_store, mock_session_manager, monkeypatch
+):
+    """When SLC and Moodle have different TLS policies, use a 3rd Moodle client."""
+    monkeypatch.setattr(settings, "insecure_ssl_hosts", ("slc.polinema.ac.id",))
+    monkeypatch.setattr(settings, "http_verify_ssl", None)
+    monkeypatch.setattr(settings, "ca_bundle", None)
+    refresher = SessionRefresher(mock_credential_store, mock_session_manager)
+
+    siakad_client = AsyncMock()
+    siakad_client.get.return_value = MagicMock(spec=httpx.Response, status_code=200)
+    resp_post_login = MagicMock(spec=httpx.Response, status_code=200)
+    resp_post_login.json.return_value = {"output": "ok"}
+    siakad_client.post.return_value = resp_post_login
+    siakad_client.cookies = {"polinema_sso": "sso_token"}
+
+    lms_client = AsyncMock()
+    resp_slc = MagicMock(spec=httpx.Response, status_code=200)
+    resp_spada = MagicMock(spec=httpx.Response, status_code=200, text="<html></html>")
+    lms_client.get.side_effect = [resp_slc, resp_spada]
+    lms_client.cookies = {"POLIMASPADA": "spada_val"}
+
+    moodle_client = AsyncMock()
+    moodle_client.get.return_value = MagicMock(
+        spec=httpx.Response,
+        status_code=200,
+        url=httpx.URL("https://lmsslc.polinema.ac.id/my/"),
+        text="<html>Dashboard</html>",
+    )
+    moodle_client.cookies = {"MoodleSession": "moodle_val"}
+
+    created_kwargs: list[dict[str, object]] = []
+    clients = [siakad_client, lms_client, moodle_client]
+
+    def _factory(**kwargs: object) -> AsyncMock:
+        created_kwargs.append(kwargs)
+        client = clients.pop(0)
+        client.__aenter__.return_value = client
+        return client
+
+    with patch("httpx.AsyncClient", side_effect=_factory):
+        moodle, spada = await refresher.refresh_async(credentials=("999", "inline_pw"))
+
+    mock_credential_store.load.assert_not_called()
+    assert [c["verify"] for c in created_kwargs] == [True, False, True]
+    assert moodle == "moodle_val"
+    assert spada == "spada_val"
+
+
+@pytest.mark.asyncio
+async def test_refresh_async_handles_cookie_conflict(
+    mock_credential_store, mock_session_manager
+):
+    refresher = SessionRefresher(mock_credential_store, mock_session_manager)
+    siakad_client = AsyncMock()
+    siakad_client.get.return_value = MagicMock(spec=httpx.Response, status_code=200)
+    resp_post = MagicMock(spec=httpx.Response, status_code=200)
+    resp_post.json.return_value = {"output": "ok"}
+    siakad_client.post.return_value = resp_post
+    siakad_client.cookies = MagicMock()
+    siakad_client.cookies.get.side_effect = httpx.CookieConflict("duplicate")
+    siakad_client.__aenter__.return_value = siakad_client
+
+    with (
+        patch("httpx.AsyncClient", return_value=siakad_client),
+        pytest.raises(AuthenticationError, match="Conflicting cookies"),
+    ):
+        await refresher.refresh_async()
