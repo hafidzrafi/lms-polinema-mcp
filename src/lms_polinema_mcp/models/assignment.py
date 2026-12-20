@@ -1,6 +1,6 @@
-"""Data models representing assignments, submissions, and deadlines in LMS Polinema."""
+"""Data models representing assignments, submissions, and deadlines."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Attachment(BaseModel):
@@ -27,7 +27,7 @@ class AssignmentDetail(BaseModel):
     title: str
     url: str
     description: str
-    attachments: list[Attachment] = []
+    attachments: list[Attachment] = Field(default_factory=list)
     submission_status: str = "Unknown"
     grading_status: str = "Unknown"
     due_date: str | None = None

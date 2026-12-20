@@ -21,14 +21,14 @@ class TTLCache(Generic[T]):
             if key not in self._store:
                 return None
             value, expires_at = self._store[key]
-            if time.time() >= expires_at:
+            if time.monotonic() >= expires_at:
                 del self._store[key]
                 return None
             return value
 
     def set(self, key: str, value: T) -> None:
         """Store value under key. Entry expires after ttl_seconds."""
-        expires_at = time.time() + self._ttl_seconds
+        expires_at = time.monotonic() + self._ttl_seconds
         with self._lock:
             self._store[key] = (value, expires_at)
 

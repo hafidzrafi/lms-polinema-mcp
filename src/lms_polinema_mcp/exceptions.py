@@ -13,12 +13,8 @@ class AuthenticationError(LMSError):
     """Raised when SIAKAD login fails due to invalid credentials or server errors."""
 
 
-class NetworkError(LMSError):
-    """Raised when an HTTP request fails after exhaustion of retries."""
-
-
 class ParseError(LMSError):
-    """Raised when HTML parsing fails to locate expected DOM elements."""
+    """Raised when HTML parsing or upstream fetching fails."""
 
 
 class CredentialsNotFoundError(LMSError):
