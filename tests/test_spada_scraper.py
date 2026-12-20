@@ -24,6 +24,9 @@ async def test_get_enrolled_courses_success():
                 <div class="gallery_image_title">Desain dan Pemrograman Web</div>
                 <a href="https://other.link">Link</a>
             </div>
+            <div class="gallery_grid_item" title="Spoofed">
+                <a href="https://evil.example/?x=lmsslc.polinema.ac.id&id=999">Link</a>
+            </div>
         </body>
     </html>
     """
@@ -34,10 +37,13 @@ async def test_get_enrolled_courses_success():
     scraper = SpadaScraper(mock_client)
     courses = await scraper.get_enrolled_courses()
 
-    assert len(courses) == 3
+    assert len(courses) == 4
     assert courses[0].title == "Bahasa Inggris 2"
     assert courses[0].moodle_id == 13430
-    assert courses[0].moodle_url == "https://lmsslc.polinema.ac.id/course/view.php?id=13430"
+    assert (
+        courses[0].moodle_url
+        == "https://lmsslc.polinema.ac.id/course/view.php?id=13430"
+    )
 
     assert courses[1].title == "Pemrograman Berbasis Objek"
     assert courses[1].moodle_id == 13150
@@ -45,6 +51,29 @@ async def test_get_enrolled_courses_success():
     assert courses[2].title == "Desain dan Pemrograman Web"
     assert courses[2].moodle_id is None
     assert courses[2].moodle_url is None
+
+    assert courses[3].title == "Spoofed"
+    assert courses[3].moodle_id is None
+    assert courses[3].moodle_url is None
+
+
+@pytest.mark.asyncio
+async def test_get_enrolled_courses_allows_gsi_btn_when_courses_present():
+    html = """
+    <html>
+        <div class="gsi_btn">Link Google</div>
+        <div class="gallery_grid_item" title="PBO">
+            <a href="https://lmsslc.polinema.ac.id/course/view.php?id=101">Link</a>
+        </div>
+    </html>
+    """
+    mock_client = AsyncMock(spec=httpx.AsyncClient)
+    mock_client.get.return_value = MagicMock(
+        spec=httpx.Response, status_code=200, text=html
+    )
+    courses = await SpadaScraper(mock_client).get_enrolled_courses()
+    assert len(courses) == 1
+    assert courses[0].moodle_id == 101
 
 
 @pytest.mark.asyncio
@@ -73,7 +102,10 @@ async def test_get_enrolled_courses_unauthenticated_gsi_error():
 
 @pytest.mark.asyncio
 async def test_get_enrolled_courses_empty_authenticated():
-    empty_html = "<html><script>var IDXPG='2f91e811';</script><body><div>No courses</div></body></html>"
+    empty_html = (
+        "<html><script>var IDXPG='2f91e811';</script>"
+        "<body><div>No courses</div></body></html>"
+    )
     mock_client = AsyncMock(spec=httpx.AsyncClient)
     mock_resp = MagicMock(spec=httpx.Response, status_code=200, text=empty_html)
     mock_client.get.return_value = mock_resp

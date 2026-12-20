@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from lms_polinema_mcp.exceptions import ParseError
+from lms_polinema_mcp.exceptions import ParseError, SessionExpiredError
 from lms_polinema_mcp.models.assignment import AssignmentSummary
 from lms_polinema_mcp.models.course import Course
 from lms_polinema_mcp.models.material import CourseMaterial
@@ -122,12 +122,16 @@ async def test_get_course_modules_success():
     assert assignment.url == "https://lmsslc.polinema.ac.id/mod/assign/view.php?id=101"
 
     # Check File Resource Material
-    file_material = next(it for it in items if isinstance(it, CourseMaterial) and it.id == 201)
+    file_material = next(
+        it for it in items if isinstance(it, CourseMaterial) and it.id == 201
+    )
     assert file_material.name == "Slide Bab 01"
     assert file_material.type == "resource"
 
     # Check Folder Material
-    folder_material = next(it for it in items if isinstance(it, CourseMaterial) and it.id == 301)
+    folder_material = next(
+        it for it in items if isinstance(it, CourseMaterial) and it.id == 301
+    )
     assert folder_material.name == "Kumpulan Modul"
     assert folder_material.type == "folder"
 
@@ -152,7 +156,9 @@ async def test_get_course_modules_http_error():
 async def test_get_assignment_detail_with_due_date():
     """Verify parsing of assignment detail including due date and attachment."""
     mock_client = AsyncMock()
-    mock_resp = MagicMock(spec=httpx.Response, status_code=200, text=SAMPLE_ASSIGN_WITH_DUE_DATE_HTML)
+    mock_resp = MagicMock(
+        spec=httpx.Response, status_code=200, text=SAMPLE_ASSIGN_WITH_DUE_DATE_HTML
+    )
     mock_client.get.return_value = mock_resp
 
     scraper = MoodleScraper(mock_client)
@@ -174,7 +180,9 @@ async def test_get_assignment_detail_with_due_date():
 async def test_get_assignment_detail_without_due_date():
     """Verify assignment detail parsing when lecturer does not configure due date."""
     mock_client = AsyncMock()
-    mock_resp = MagicMock(spec=httpx.Response, status_code=200, text=SAMPLE_ASSIGN_WITHOUT_DUE_DATE_HTML)
+    mock_resp = MagicMock(
+        spec=httpx.Response, status_code=200, text=SAMPLE_ASSIGN_WITHOUT_DUE_DATE_HTML
+    )
     mock_client.get.return_value = mock_resp
 
     scraper = MoodleScraper(mock_client)
@@ -289,7 +297,7 @@ async def test_get_deadlines_concurrent_success():
 
 @pytest.mark.asyncio
 async def test_get_deadlines_partial_failure():
-    """Verify fallback to Unknown submission status when a single deadline detail fails."""
+    """Verify fallback to Unknown when a single deadline detail fetch fails."""
     mock_client = AsyncMock()
     scraper = MoodleScraper(mock_client)
 
@@ -310,3 +318,66 @@ async def test_get_deadlines_partial_failure():
     assert deadlines[0].title == "Broken Task"
     assert deadlines[0].due_date is None
     assert deadlines[0].submission_status == "Unknown"
+
+
+def test_attachment_and_module_url_validation():
+    from lms_polinema_mcp.services.moodle import (
+        _extract_id_param,
+        _is_safe_http_url,
+        _is_valid_moodle_module_url,
+    )
+
+    assert (
+        _is_valid_moodle_module_url(
+            "https://lmsslc.polinema.ac.id/mod/assign/view.php?id=10"
+        )
+        is True
+    )
+    assert (
+        _is_valid_moodle_module_url(
+            "http://lmsslc.polinema.ac.id/mod/assign/view.php?id=10"
+        )
+        is False
+    )
+    assert (
+        _is_valid_moodle_module_url("https://evil.example/mod/assign/view.php?id=10")
+        is False
+    )
+    assert (
+        _is_valid_moodle_module_url(
+            "https://user:pass@lmsslc.polinema.ac.id/mod/assign/view.php?id=10"
+        )
+        is False
+    )
+    assert (
+        _is_valid_moodle_module_url(
+            "https://lmsslc.polinema.ac.id:notaport/mod/assign/view.php?id=10"
+        )
+        is False
+    )
+    assert (
+        _extract_id_param(
+            "https://lmsslc.polinema.ac.id/mod/assign/view.php?oldid=99&id=10"
+        )
+        == 10
+    )
+    assert _is_safe_http_url("https://example.com/file.pdf") is True
+    assert _is_safe_http_url("javascript:alert(1)") is False
+    assert _is_safe_http_url("data:text/html,hi") is False
+
+
+@pytest.mark.asyncio
+async def test_get_course_modules_detects_login_redirect():
+    """Verify silent Moodle redirect to login page raises SessionExpiredError."""
+    mock_client = AsyncMock()
+    mock_resp = MagicMock(
+        spec=httpx.Response,
+        status_code=200,
+        url=httpx.URL("https://lmsslc.polinema.ac.id/login/index.php"),
+        text="<html><body>Login</body></html>",
+    )
+    mock_client.get.return_value = mock_resp
+
+    scraper = MoodleScraper(mock_client)
+    with pytest.raises(SessionExpiredError, match="Moodle session expired"):
+        await scraper.get_course_modules(course_id=13430)

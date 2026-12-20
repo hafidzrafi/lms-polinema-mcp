@@ -1,7 +1,7 @@
 """HTML parser and scraper for the SPADA course discovery portal."""
 
 import logging
-import re
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -20,12 +20,11 @@ class SpadaScraper:
         self.client = client
 
     async def get_enrolled_courses(self) -> list[Course]:
-        """
-        Fetch and parse the enrolled course list from SPADA.
+        """Fetch and parse the enrolled course list from SPADA.
 
         Raises:
-            SessionExpiredError: If SPADA session is invalid or user is not logged in.
-            ParseError: If parsing fails to process the page structure.
+            SessionExpiredError: If SPADA session is invalid or unauthenticated.
+            ParseError: If fetching the course page fails.
         """
         url = f"{settings.spada_base_url}/?mod=matakuliah"
         try:
@@ -36,36 +35,38 @@ class SpadaScraper:
 
         text = resp.text
 
-        # Validate that the page is an authenticated view rather than a guest/login page.
-        # `and` binds tighter than `or` in Python, so parentheses are required to express intent.
-        if "IDXPG='GES'" in text or ("gsi_btn" in text and "gallery_grid_item" not in text):
+        # Parentheses preserve intent because `and` binds tighter than `or`.
+        if "IDXPG='GES'" in text or (
+            "gsi_btn" in text and "gallery_grid_item" not in text
+        ):
             raise SessionExpiredError("SPADA session is expired or unauthenticated.")
 
         soup = BeautifulSoup(text, "html.parser")
         cards = soup.find_all("div", class_="gallery_grid_item")
         if not cards:
-            # If logged in but zero courses found, check if it's genuinely empty
             logger.info("Zero course cards found on SPADA matakuliah page.")
             return []
 
         courses: list[Course] = []
         for card in cards:
-            title = card.get("title", "").strip()
+            raw_title = card.get("title")
+            title = raw_title.strip() if isinstance(raw_title, str) else ""
             if not title:
                 caption = card.find(class_="gallery_image_title")
                 title = caption.text.strip() if caption else "Unknown Course"
 
             a_tag = card.find("a")
-            href = a_tag["href"].strip() if a_tag and a_tag.has_attr("href") else None
+            raw_href = a_tag.get("href") if a_tag else None
+            href = raw_href.strip() if isinstance(raw_href, str) else None
 
             moodle_id: int | None = None
             moodle_url: str | None = None
 
-            if href and "lmsslc.polinema.ac.id" in href:
+            if href and settings.is_valid_moodle_url(href):
                 moodle_url = href
-                id_match = re.search(r"id=(\d+)", href)
-                if id_match:
-                    moodle_id = int(id_match.group(1))
+                id_values = parse_qs(urlparse(href).query).get("id")
+                if id_values and id_values[0].isdigit():
+                    moodle_id = int(id_values[0])
 
             courses.append(
                 Course(
