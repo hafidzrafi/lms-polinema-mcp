@@ -1,11 +1,14 @@
 """Unit tests for SessionManager persistence, validation, and caching."""
 
-from unittest.mock import MagicMock, patch
+import os
+import stat
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 
 from lms_polinema_mcp.auth.session import SessionManager
+from lms_polinema_mcp.auth.storage import atomic_write_json
 from lms_polinema_mcp.config import settings
 from lms_polinema_mcp.exceptions import SessionExpiredError
 
@@ -23,16 +26,26 @@ def temp_session_dir(tmp_path, monkeypatch):
     return session_dir
 
 
-def test_save_and_load_moodle(temp_session_dir):
+def test_save_and_load_moodle_preserves_cache_and_rejects_bad_json(temp_session_dir):
     mgr = SessionManager()
     assert mgr.load_moodle() is None
 
     mgr.save_moodle("test_moodle_cookie_123")
-    loaded = mgr.load_moodle()
+    if os.name == "posix":
+        assert settings.moodle_session_file is not None
+        assert stat.S_IMODE(settings.moodle_session_file.stat().st_mode) == 0o600
+    with patch.object(mgr, "validate_moodle") as mock_validate:
+        assert mgr.get_valid_session()["MoodleSession"] == "test_moodle_cookie_123"
+        mock_validate.assert_not_called()
 
-    assert loaded is not None
-    assert loaded["MoodleSession"] == "test_moodle_cookie_123"
-    assert loaded["saved_at"] > 0
+    assert settings.moodle_session_file is not None
+    settings.moodle_session_file.write_text("[]", encoding="utf-8")
+    assert mgr.load_moodle() is None
+
+    settings.moodle_session_file.write_text(
+        '{"MoodleSession": 123, "saved_at": "bad"}', encoding="utf-8"
+    )
+    assert mgr.load_moodle() is None
 
 
 def test_save_and_load_spada(temp_session_dir):
@@ -44,11 +57,28 @@ def test_save_and_load_spada(temp_session_dir):
 
     assert loaded is not None
     assert loaded[settings.spada_cookie_name] == "test_spada_cookie_456"
+    assert mgr.load_spada_cookie() == "test_spada_cookie_456"
+
+
+def test_atomic_write_cleans_temp_file_on_error(tmp_path):
+    target = tmp_path / "data.json"
+    target.write_text('{"ok": true}', encoding="utf-8")
+
+    with (
+        patch("lms_polinema_mcp.auth.storage.os.replace", side_effect=OSError("boom")),
+        pytest.raises(OSError, match="boom"),
+    ):
+        atomic_write_json(target, {"ok": False})
+
+    assert target.read_text(encoding="utf-8") == '{"ok": true}'
+    assert list(tmp_path.glob("*.tmp")) == []
 
 
 def test_validate_moodle_success(temp_session_dir):
     mgr = SessionManager()
-    mock_resp = MagicMock(spec=httpx.Response, status_code=200, text="<html>Dashboard User</html>")
+    mock_resp = MagicMock(
+        spec=httpx.Response, status_code=200, text="<html>Dashboard User</html>"
+    )
 
     with patch("httpx.get", return_value=mock_resp):
         assert mgr.validate_moodle("valid_session") is True
@@ -56,7 +86,6 @@ def test_validate_moodle_success(temp_session_dir):
 
 def test_validate_moodle_expired_redirect(temp_session_dir):
     mgr = SessionManager()
-    # 303 Redirect to login
     mock_resp = MagicMock(spec=httpx.Response, status_code=303, text="")
 
     with patch("httpx.get", return_value=mock_resp):
@@ -65,7 +94,6 @@ def test_validate_moodle_expired_redirect(temp_session_dir):
 
 def test_validate_moodle_guest_session(temp_session_dir):
     mgr = SessionManager()
-    # 200 OK but contains login/index.php redirect link
     mock_resp = MagicMock(
         spec=httpx.Response,
         status_code=200,
@@ -76,25 +104,52 @@ def test_validate_moodle_guest_session(temp_session_dir):
         assert mgr.validate_moodle("guest_session") is False
 
 
+@pytest.mark.asyncio
+async def test_validate_moodle_async(temp_session_dir):
+    mgr = SessionManager()
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.get.return_value = MagicMock(
+        spec=httpx.Response, status_code=200, text="<html>Dashboard</html>"
+    )
+
+    with patch("httpx.AsyncClient", return_value=mock_client):
+        assert await mgr.validate_moodle_async("valid_session") is True
+
+
+@pytest.mark.asyncio
+async def test_get_valid_session_async_caching(temp_session_dir):
+    mgr = SessionManager()
+    mgr.save_moodle("async_cached_cookie")
+    mgr.invalidate_cache()
+
+    with patch.object(
+        mgr, "validate_moodle_async", new_callable=AsyncMock, return_value=True
+    ) as mock_validate:
+        s1 = await mgr.get_valid_session_async()
+        s2 = await mgr.get_valid_session_async()
+        assert s1["MoodleSession"] == "async_cached_cookie"
+        assert s2["MoodleSession"] == "async_cached_cookie"
+        assert mock_validate.call_count == 1
+
+
 def test_get_valid_session_caching(temp_session_dir):
     mgr = SessionManager()
     mgr.save_moodle("test_session_cached")
-    # Invalidate initial save cache to force network validation check
     mgr.invalidate_cache()
 
-    mock_resp = MagicMock(spec=httpx.Response, status_code=200, text="<html>Dashboard</html>")
+    mock_resp = MagicMock(
+        spec=httpx.Response, status_code=200, text="<html>Dashboard</html>"
+    )
     with patch("httpx.get", return_value=mock_resp) as mock_get:
-        # First call hits network validation
         sess1 = mgr.get_valid_session()
         assert sess1["MoodleSession"] == "test_session_cached"
         assert mock_get.call_count == 1
 
-        # Second call returns from in-memory cache
         sess2 = mgr.get_valid_session()
         assert sess2["MoodleSession"] == "test_session_cached"
         assert mock_get.call_count == 1
 
-        # After invalidation, hits network again
         mgr.invalidate_cache()
         sess3 = mgr.get_valid_session()
         assert sess3["MoodleSession"] == "test_session_cached"
@@ -105,3 +160,26 @@ def test_get_valid_session_raises_when_missing(temp_session_dir):
     mgr = SessionManager()
     with pytest.raises(SessionExpiredError, match="No Moodle session found"):
         mgr.get_valid_session()
+
+
+@pytest.mark.asyncio
+async def test_stale_validation_does_not_overwrite_fresh_session(temp_session_dir):
+    mgr = SessionManager()
+    mgr.save_moodle("old_cookie")
+    mgr.invalidate_cache()
+
+    async def slow_validate(_cookie: str) -> bool:
+        # Simulate another task finishing refresh and saving a fresh session mid-check.
+        mgr.save_moodle("fresh_cookie")
+        return False
+
+    with (
+        patch.object(mgr, "validate_moodle_async", side_effect=slow_validate),
+        pytest.raises(SessionExpiredError),
+    ):
+        await mgr.get_valid_session_async()
+
+    with patch.object(mgr, "validate_moodle_async") as mock_validate:
+        session = await mgr.get_valid_session_async()
+        assert session["MoodleSession"] == "fresh_cookie"
+        mock_validate.assert_not_called()
