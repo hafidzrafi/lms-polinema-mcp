@@ -95,7 +95,14 @@ def test_symlink_credentials_rejected(isolated_credentials, tmp_path):
     cred_file.symlink_to(real_target)
 
     store = CredentialStore()
+    assert store.exists() is False
     with pytest.raises(CredentialsNotFoundError, match="symlink"):
         store.load()
     with pytest.raises(OSError, match="symlink"):
         store.save("111", "new")
+
+    # Dangling symlink must still be rejected as a symlink rather than "missing".
+    real_target.unlink()
+    assert store.exists() is False
+    with pytest.raises(CredentialsNotFoundError, match="symlink"):
+        store.load()

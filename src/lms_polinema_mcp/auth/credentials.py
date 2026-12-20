@@ -20,12 +20,16 @@ class CredentialStore:
     def load(self) -> tuple[str, str]:
         """Return stored (nim, password) or raise CredentialsNotFoundError."""
         cred_file = settings.credentials_file
-        if cred_file is None or not cred_file.exists():
+        if cred_file is None:
             raise CredentialsNotFoundError(
                 "No stored credentials found. Run 'uv run auth.py' to configure."
             )
         if cred_file.is_symlink():
             raise CredentialsNotFoundError("Refusing to read symlinked credentials.")
+        if not cred_file.exists():
+            raise CredentialsNotFoundError(
+                "No stored credentials found. Run 'uv run auth.py' to configure."
+            )
 
         try:
             data = json.loads(cred_file.read_text(encoding="utf-8"))
@@ -53,8 +57,11 @@ class CredentialStore:
         return nim, password
 
     def exists(self) -> bool:
-        """Return True if the credential file path is configured and exists."""
-        return bool(settings.credentials_file and settings.credentials_file.exists())
+        """Return True if a non-symlink credential file exists on disk."""
+        cred_file = settings.credentials_file
+        return bool(
+            cred_file is not None and not cred_file.is_symlink() and cred_file.exists()
+        )
 
     def delete(self) -> None:
         """Remove stored credentials from disk."""
