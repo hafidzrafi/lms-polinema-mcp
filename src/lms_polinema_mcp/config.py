@@ -4,7 +4,7 @@ import ssl
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     spada_session_file: Path | None = None
     credentials_file: Path | None = None
 
-    http_timeout: float = 20.0
+    http_timeout: float = Field(default=20.0, gt=0)
     # Optional path to a PEM CA bundle (for example certifi + campus intermediate CA).
     ca_bundle: Path | None = None
     # When None, TLS is verified for every host except insecure_ssl_hosts.
@@ -39,8 +39,8 @@ class Settings(BaseSettings):
         "slc.polinema.ac.id",
     )
 
-    course_cache_ttl_seconds: int = 1800
-    session_cache_ttl_seconds: int = 300
+    course_cache_ttl_seconds: int = Field(default=1800, ge=0)
+    session_cache_ttl_seconds: int = Field(default=300, ge=0)
 
     # Intentionally do not auto-load CWD .env: launching from an untrusted directory
     # could override base URLs or TLS settings and hijack credentials.
@@ -49,12 +49,26 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @field_validator("ca_bundle", mode="before")
+    @classmethod
+    def _empty_ca_bundle_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("siakad_base_url", "spada_base_url", "moodle_base_url")
     @classmethod
     def _require_https_url(cls, value: str) -> str:
         normalized = value.strip().rstrip("/")
         parsed = urlparse(normalized)
-        if parsed.scheme != "https" or not parsed.hostname:
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
             raise ValueError(
                 f"Base URL must use https:// with a valid hostname, got {value!r}."
             )

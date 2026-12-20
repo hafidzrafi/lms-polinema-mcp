@@ -67,6 +67,25 @@ def test_base_urls_require_https_and_hostname():
         Settings(spada_base_url="http://slc.polinema.ac.id/spada")
     with pytest.raises(ValidationError):
         Settings(moodle_base_url="https:///missing-host")
+    with pytest.raises(ValidationError):
+        Settings(siakad_base_url="https://user:pass@siakad.polinema.ac.id")
+    with pytest.raises(ValidationError):
+        Settings(moodle_base_url="https://lmsslc.polinema.ac.id/?a=1")
+    with pytest.raises(ValidationError):
+        Settings(moodle_base_url="https://lmsslc.polinema.ac.id/#frag")
+
+
+def test_empty_ca_bundle_and_numeric_bounds():
+    cfg = Settings(ca_bundle="")  # type: ignore[arg-type]
+    assert cfg.ca_bundle is None
+    assert cfg.should_verify_ssl("https://lmsslc.polinema.ac.id/my/") is False
+
+    with pytest.raises(ValidationError):
+        Settings(http_timeout=0)
+    with pytest.raises(ValidationError):
+        Settings(course_cache_ttl_seconds=-1)
+    with pytest.raises(ValidationError):
+        Settings(session_cache_ttl_seconds=-5)
 
 
 def test_derived_url_properties():
