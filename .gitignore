@@ -7,16 +7,12 @@ __pycache__/
 # Virtual environments
 .venv/
 venv/
-env/
 
 # Build artifacts
 *.egg-info/
 dist/
 build/
 *.whl
-
-# uv
-.python-version
 
 # Environment files: never commit real credentials
 .env
@@ -41,10 +37,14 @@ moodle_token.json
 .vscode/
 *.iml
 
-# Pytest
+# Pytest and linters
 .pytest_cache/
+.ruff_cache/
 htmlcov/
 .coverage
+
+# Playwright scratch output
+.playwright-mcp/
 
 # Temporary debug files
 ajax_slc.html
