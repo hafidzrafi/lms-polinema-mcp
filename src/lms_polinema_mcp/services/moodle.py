@@ -166,7 +166,9 @@ class MoodleScraper:
             "last_modified": None,
         }
 
-        table = soup.find("table", class_="generaltable")
+        table = soup.select_one(
+            ".submissionstatustable table.generaltable"
+        ) or soup.find("table", class_="generaltable")
         if table:
             for row in table.find_all("tr"):
                 th = row.find("th")
@@ -206,7 +208,8 @@ class MoodleScraper:
         sem = asyncio.Semaphore(5)
 
         async def _fetch_course_assignments(course: Course) -> list[AssignmentSummary]:
-            assert course.moodle_id is not None
+            if course.moodle_id is None:
+                return []
             async with sem:
                 modules = await self.get_course_modules(course.moodle_id)
             return [

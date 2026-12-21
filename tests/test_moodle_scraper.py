@@ -367,6 +367,49 @@ def test_attachment_and_module_url_validation():
 
 
 @pytest.mark.asyncio
+async def test_get_assignment_detail_prefers_submissionstatustable():
+    html = """
+    <html><body>
+      <h2>Task</h2>
+      <table class="generaltable">
+        <tr><th>Submission status</th><td>Wrong table</td></tr>
+      </table>
+      <div class="submissionstatustable">
+        <table class="generaltable">
+          <tr><th>Submission status</th><td>Submitted for grading</td></tr>
+        </table>
+      </div>
+    </body></html>
+    """
+    mock_client = AsyncMock()
+    mock_client.get.return_value = MagicMock(
+        spec=httpx.Response, status_code=200, text=html
+    )
+    detail = await MoodleScraper(mock_client).get_assignment_detail(assignment_id=10)
+    assert detail.submission_status == "Submitted for grading"
+
+
+@pytest.mark.asyncio
+async def test_get_deadlines_propagates_session_expired():
+    mock_client = AsyncMock()
+    scraper = MoodleScraper(mock_client)
+    course = Course(title="PBO", moodle_id=13430)
+    assign = AssignmentSummary(
+        assignment_id=101,
+        course="PBO",
+        course_id=13430,
+        title="Task",
+        url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=101",
+    )
+    scraper.get_all_assignments = AsyncMock(return_value=[assign])
+    scraper.get_assignment_detail = AsyncMock(
+        side_effect=SessionExpiredError("expired")
+    )
+    with pytest.raises(SessionExpiredError):
+        await scraper.get_deadlines([course])
+
+
+@pytest.mark.asyncio
 async def test_get_course_modules_detects_login_redirect():
     """Verify silent Moodle redirect to login page raises SessionExpiredError."""
     mock_client = AsyncMock()
