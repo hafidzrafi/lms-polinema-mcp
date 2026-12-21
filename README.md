@@ -43,20 +43,7 @@ Or invoke the virtualenv Python directly:
 - macOS / Linux: `.venv/bin/python -m lms_polinema_mcp.server`
 - Windows: `.venv\Scripts\python.exe -m lms_polinema_mcp.server`
 
-Settings are configured via process environment variables (for example under `"env"` in your MCP client config). Working-directory `.env` files are intentionally not auto-loaded so launching from an untrusted repo cannot override base URLs or TLS checks. See [`.env.example`](.env.example) for a template.
-
-| Variable | Default | Description |
-|---|---|---|
-| `LMS_POLINEMA_SIAKAD_BASE_URL` | `https://siakad.polinema.ac.id` | SIAKAD login portal URL (`https://` required) |
-| `LMS_POLINEMA_SPADA_BASE_URL` | `https://slc.polinema.ac.id/spada` | SPADA course portal URL (`https://` required) |
-| `LMS_POLINEMA_MOODLE_BASE_URL` | `https://lmsslc.polinema.ac.id` | Moodle LMS URL (`https://` required) |
-| `LMS_POLINEMA_SESSION_DIR` | `~/.lms_polinema` | Directory for credentials and session JSON files |
-| `LMS_POLINEMA_HTTP_TIMEOUT` | `20.0` | HTTP request timeout in seconds |
-| `LMS_POLINEMA_CA_BUNDLE` | unset (`None`) | Optional PEM CA bundle path; enables TLS verification for all hosts when set |
-| `LMS_POLINEMA_HTTP_VERIFY_SSL` | unset (`None`) | Global TLS override; when unset, TLS is verified for every host outside `INSECURE_SSL_HOSTS` |
-| `LMS_POLINEMA_INSECURE_SSL_HOSTS` | `["lmsslc.polinema.ac.id","slc.polinema.ac.id"]` | Hosts permitted to skip TLS verification due to missing intermediate CAs |
-| `LMS_POLINEMA_COURSE_CACHE_TTL_SECONDS` | `1800` | In-memory course list cache lifetime in seconds |
-| `LMS_POLINEMA_SESSION_CACHE_TTL_SECONDS` | `300` | In-memory session validation cache lifetime in seconds |
+All environment overrides are optional and read from process environment variables (for example under `"env"` in your MCP client config; working-directory `.env` files are intentionally not auto-loaded). See [`.env.example`](.env.example) for the full list, including `LMS_POLINEMA_CA_BUNDLE` to enforce TLS verification across all hosts.
 
 ## Usage
 
