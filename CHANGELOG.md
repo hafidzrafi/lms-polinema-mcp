@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-21
+
+### Fixed
+- Verified credentials with SIAKAD in `auth.py` before overwriting `~/.lms_polinema/credentials.json`.
+- Stopped caching empty SPADA course responses for 30 minutes on transient portal glitches.
+- Normalized empty `LMS_POLINEMA_CA_BUNDLE` values, enforced positive timeout and non-negative TTL settings, and rejected userinfo/query/fragment components on base URLs.
+- Rejected dangling symlinks cleanly in `CredentialStore.load()` and `exists()`.
+- Scoped assignment submission table parsing to `.submissionstatustable` before falling back to generic tables.
+- Populated `serverInfo.version` in MCP handshake metadata from package `__version__`.
+
 ## [0.2.1] - 2026-12-20
 
 ### Security
@@ -57,7 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automated Playwright-based session refresh across SIAKAD, SPADA, and Moodle, plus interactive `auth.py` setup.
 - In-memory TTL caching and `LMS_POLINEMA_*` environment variable configuration.
 
-[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.1.0...v0.1.1
