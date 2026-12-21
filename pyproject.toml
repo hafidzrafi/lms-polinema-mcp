@@ -1,15 +1,15 @@
 [project]
-name = "lms-polinema-mcp"
-version = "0.2.2"
-description = "LMS State Polytechnic of Malang MCP Server"
+name = "polms"
+version = "0.3.0"
+description = "CLI and MCP server for LMS State Polytechnic of Malang (Polinema)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
-    { name = "Hafidz Rafi Rabbani" }
+    { name = "Mohammad Hafidz Rafi' Rabbani" }
 ]
 requires-python = ">=3.11"
-keywords = ["mcp", "lms", "moodle", "polinema", "campus"]
+keywords = ["mcp", "cli", "lms", "moodle", "polinema", "campus"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -31,7 +31,8 @@ Issues = "https://github.com/hafidzrafi/lms-polinema-mcp/issues"
 Changelog = "https://github.com/hafidzrafi/lms-polinema-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
-lms-polinema-mcp = "lms_polinema_mcp.server:main"
+polms = "lms_polinema_mcp.cli:main"
+lms-polinema-mcp = "lms_polinema_mcp.cli:main"
 
 [dependency-groups]
 dev = [
@@ -55,6 +56,9 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.uv]
 package = true
+
+[tool.uv.build-backend]
+module-name = "lms_polinema_mcp"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]

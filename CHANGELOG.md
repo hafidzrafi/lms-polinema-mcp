@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- Packaged CLI entrypoint `polms` (keeping `lms-polinema-mcp` as a backward-compatible alias) with structured `--help`, typo suggestions, and one-off subcommands (`courses`, `assignments`, `assignment`, `materials`, `deadlines` with `--json`).
+- Interactive 1-command setup wizard (`polms setup`) with `--dry-run`, absolute `uvx`/`polms` launcher resolution, UTF-8 BOM tolerance, ownership checks preserving `"env"` overrides, timestamped `0600` `.bak` backups, and manual JSON fallback for Claude Desktop, Claude Code, Grok Build (Cursor), and Antigravity.
+- Environment diagnostic command (`polms doctor`) verifying `~/.lms_polinema/` permissions, credentials health, live SIAKAD TLS handshake, Moodle/SPADA sessions, and MCP client registration.
+- GitHub Actions PyPI OIDC Trusted Publishing workflow triggered on published GitHub Releases.
+
+### Changed
+- Renamed PyPI distribution package to `polms` while retaining the `lms_polinema_mcp` import module, `~/.lms_polinema/` storage path, and `LMS_POLINEMA_*` environment variable prefix.
+- Moved interactive authentication into `polms auth` and kept root `auth.py` as a thin backward-compatible wrapper.
+- Aligned author and license attribution to `Mohammad Hafidz Rafi' Rabbani`.
+
+### Fixed
+- Restricted `lms_list_materials` to actual material module types (`resource`, `folder`, `url`, `page`), excluding `quiz` and `forum`.
+- Raised `ParseError` in `MoodleScraper.get_course_modules` on HTTP/network errors instead of returning `[]`, while keeping per-course isolation in `get_all_assignments`.
+- Scoped assignment title extraction in `MoodleScraper.get_assignment_detail` to `#region-main h2` / `[role="main"] h2` before generic heading fallbacks.
+
 ## [0.2.2] - 2026-12-21
 
 ### Fixed
@@ -67,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automated Playwright-based session refresh across SIAKAD, SPADA, and Moodle, plus interactive `auth.py` setup.
 - In-memory TTL caching and `LMS_POLINEMA_*` environment variable configuration.
 
-[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.1.1...v0.2.0
