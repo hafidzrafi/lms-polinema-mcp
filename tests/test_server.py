@@ -260,3 +260,66 @@ async def test_lms_list_courses_does_not_cache_empty_result():
 
 def test_mcp_server_exposes_package_version():
     assert server.mcp.version == __version__
+
+
+@pytest.mark.asyncio
+async def test_lms_list_materials_filters_to_material_module_types():
+    from lms_polinema_mcp.models.assignment import AssignmentSummary
+    from lms_polinema_mcp.models.material import CourseMaterial
+
+    modules = [
+        CourseMaterial(
+            id=1,
+            name="Slide",
+            type="resource",
+            url="https://lmsslc.polinema.ac.id/mod/resource/view.php?id=1",
+        ),
+        CourseMaterial(
+            id=2,
+            name="Docs",
+            type="folder",
+            url="https://lmsslc.polinema.ac.id/mod/folder/view.php?id=2",
+        ),
+        CourseMaterial(
+            id=3,
+            name="Ref",
+            type="url",
+            url="https://lmsslc.polinema.ac.id/mod/url/view.php?id=3",
+        ),
+        CourseMaterial(
+            id=4,
+            name="Notes",
+            type="page",
+            url="https://lmsslc.polinema.ac.id/mod/page/view.php?id=4",
+        ),
+        CourseMaterial(
+            id=5,
+            name="UTS",
+            type="quiz",
+            url="https://lmsslc.polinema.ac.id/mod/quiz/view.php?id=5",
+        ),
+        CourseMaterial(
+            id=6,
+            name="Announcements",
+            type="forum",
+            url="https://lmsslc.polinema.ac.id/mod/forum/view.php?id=6",
+        ),
+        AssignmentSummary(
+            assignment_id=7,
+            title="Task",
+            course="",
+            course_id=10,
+            url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=7",
+        ),
+    ]
+
+    mock_scraper = AsyncMock()
+    mock_scraper.get_course_modules.return_value = modules
+
+    async def fake_run_moodle(op):
+        return await op(mock_scraper)
+
+    with patch.object(server, "_run_moodle_tool", side_effect=fake_run_moodle):
+        materials = await server.lms_list_materials(course_id=10)
+
+    assert [m.type for m in materials] == ["resource", "folder", "url", "page"]

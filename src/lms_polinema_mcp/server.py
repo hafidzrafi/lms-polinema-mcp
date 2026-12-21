@@ -27,7 +27,7 @@ from lms_polinema_mcp.models.assignment import (
     DeadlineItem,
 )
 from lms_polinema_mcp.models.course import Course
-from lms_polinema_mcp.models.material import CourseMaterial
+from lms_polinema_mcp.models.material import CourseMaterial, ModuleType
 from lms_polinema_mcp.services.http import create_moodle_client, create_spada_client
 from lms_polinema_mcp.services.moodle import MoodleScraper
 from lms_polinema_mcp.services.spada import SpadaScraper
@@ -93,7 +93,7 @@ async def _get_authenticated_sessions(force_refresh: bool = False) -> tuple[str,
         if not _credential_store.exists():
             raise CredentialsNotFoundError(
                 "LMS session expired and no stored credentials found. "
-                "Please run 'uv run auth.py' to configure."
+                "Please run 'polms setup' to configure."
             )
 
         try:
@@ -103,12 +103,12 @@ async def _get_authenticated_sessions(force_refresh: bool = False) -> tuple[str,
         except AuthenticationError as exc:
             raise AuthenticationError(
                 f"Failed to automatically refresh LMS session: {exc}. "
-                "Please run 'uv run auth.py' to re-authenticate."
+                "Please run 'polms setup' to re-authenticate."
             ) from exc
         except (httpx.HTTPError, LMSError, OSError) as exc:
             raise AuthenticationError(
                 f"Error refreshing LMS session ({type(exc).__name__}). "
-                "Please run 'uv run auth.py' to re-authenticate."
+                "Please run 'polms setup' to re-authenticate."
             ) from exc
 
         _refresh_generation += 1
@@ -180,7 +180,11 @@ async def lms_list_materials(course_id: int) -> list[CourseMaterial]:
 
     async def _fetch(scraper: MoodleScraper) -> list[CourseMaterial]:
         modules = await scraper.get_course_modules(course_id)
-        return [m for m in modules if isinstance(m, CourseMaterial)]
+        return [
+            m
+            for m in modules
+            if isinstance(m, CourseMaterial) and m.type in ModuleType.MATERIAL_TYPES
+        ]
 
     return await _run_moodle_tool(_fetch)
 

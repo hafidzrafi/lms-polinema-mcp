@@ -14,6 +14,8 @@ class ModuleType:
     QUIZ = "quiz"
     ASSIGN = "assign"
 
+    MATERIAL_TYPES: frozenset[str] = frozenset({RESOURCE, FOLDER, URL, PAGE})
+
 
 class CourseMaterial(BaseModel):
     """Educational material or non-assignment activity item within a course."""

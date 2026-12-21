@@ -138,7 +138,7 @@ async def test_get_course_modules_success():
 
 @pytest.mark.asyncio
 async def test_get_course_modules_http_error():
-    """Verify graceful error recovery when fetching course modules fails."""
+    """Verify ParseError is raised when fetching course modules fails."""
     mock_client = AsyncMock()
     mock_resp = MagicMock(spec=httpx.Response, status_code=500)
     mock_resp.raise_for_status.side_effect = httpx.HTTPStatusError(
@@ -147,8 +147,25 @@ async def test_get_course_modules_http_error():
     mock_client.get.return_value = mock_resp
 
     scraper = MoodleScraper(mock_client)
-    items = await scraper.get_course_modules(course_id=13430)
+    with pytest.raises(
+        ParseError, match="Failed to fetch course modules for course 13430"
+    ):
+        await scraper.get_course_modules(course_id=13430)
 
+
+@pytest.mark.asyncio
+async def test_get_course_modules_empty_page_returns_empty_list():
+    """Verify a valid 200 course page with no modules returns an empty list."""
+    mock_client = AsyncMock()
+    mock_resp = MagicMock(
+        spec=httpx.Response,
+        status_code=200,
+        text="<html><body><div class='course-content'></div></body></html>",
+    )
+    mock_client.get.return_value = mock_resp
+
+    scraper = MoodleScraper(mock_client)
+    items = await scraper.get_course_modules(course_id=13430)
     assert items == []
 
 
@@ -424,3 +441,64 @@ async def test_get_course_modules_detects_login_redirect():
     scraper = MoodleScraper(mock_client)
     with pytest.raises(SessionExpiredError, match="Moodle session expired"):
         await scraper.get_course_modules(course_id=13430)
+
+
+@pytest.mark.asyncio
+async def test_get_assignment_detail_prefers_region_main_heading():
+    """Verify assignment title prefers #region-main h2 over earlier sidebar h2."""
+    html = """
+    <html><body>
+      <aside class="block_navigation"><h2>Navigation</h2></aside>
+      <div id="region-main">
+        <h2>Jobsheet 05 Final</h2>
+        <div id="intro"><p>Instructions</p></div>
+      </div>
+    </body></html>
+    """
+    mock_client = AsyncMock()
+    mock_client.get.return_value = MagicMock(
+        spec=httpx.Response, status_code=200, text=html
+    )
+    detail = await MoodleScraper(mock_client).get_assignment_detail(assignment_id=55)
+    assert detail.title == "Jobsheet 05 Final"
+
+
+@pytest.mark.asyncio
+async def test_get_all_assignments_skips_course_on_parse_error():
+    """Verify one failing course page does not abort assignments for other courses."""
+    mock_client = AsyncMock()
+    scraper = MoodleScraper(mock_client)
+
+    courses = [
+        Course(title="Broken Course", moodle_id=100),
+        Course(title="Healthy Course", moodle_id=200),
+    ]
+    good_assign = AssignmentSummary(
+        assignment_id=10,
+        course="",
+        course_id=200,
+        title="Task 1",
+        url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=10",
+    )
+
+    async def mock_modules(course_id: int):
+        if course_id == 100:
+            raise ParseError("HTTP 500")
+        return [good_assign]
+
+    scraper.get_course_modules = AsyncMock(side_effect=mock_modules)
+    result = await scraper.get_all_assignments(courses)
+    assert len(result) == 1
+    assert result[0].course == "Healthy Course"
+    assert result[0].title == "Task 1"
+
+
+@pytest.mark.asyncio
+async def test_get_all_assignments_propagates_session_expired():
+    """Verify SessionExpiredError is not swallowed like ParseError."""
+    mock_client = AsyncMock()
+    scraper = MoodleScraper(mock_client)
+    courses = [Course(title="PBO", moodle_id=100)]
+    scraper.get_course_modules = AsyncMock(side_effect=SessionExpiredError("expired"))
+    with pytest.raises(SessionExpiredError):
+        await scraper.get_all_assignments(courses)

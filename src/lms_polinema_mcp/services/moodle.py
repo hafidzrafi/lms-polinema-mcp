@@ -70,10 +70,9 @@ class MoodleScraper:
             resp = await self.client.get(url)
             resp.raise_for_status()
         except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-            logger.warning(
-                "Failed to fetch course modules for course %d: %s", course_id, exc
-            )
-            return []
+            raise ParseError(
+                f"Failed to fetch course modules for course {course_id}: {exc}"
+            ) from exc
 
         if is_moodle_login_response(resp):
             raise SessionExpiredError("Moodle session expired during course fetch.")
@@ -138,7 +137,13 @@ class MoodleScraper:
 
         soup = BeautifulSoup(resp.text, "html.parser")
 
-        title_elem = soup.find("h2") or soup.find("h3")
+        title_elem = (
+            soup.select_one("#region-main h2")
+            or soup.select_one('[role="main"] h2')
+            or soup.select_one(".page-header-headings h1")
+            or soup.find("h2")
+            or soup.find("h3")
+        )
         title = title_elem.text.strip() if title_elem else "Assignment"
 
         intro = soup.find(id="intro")
@@ -210,8 +215,16 @@ class MoodleScraper:
         async def _fetch_course_assignments(course: Course) -> list[AssignmentSummary]:
             if course.moodle_id is None:
                 return []
-            async with sem:
-                modules = await self.get_course_modules(course.moodle_id)
+            try:
+                async with sem:
+                    modules = await self.get_course_modules(course.moodle_id)
+            except ParseError as exc:
+                logger.warning(
+                    "Skipping assignments for course %d due to fetch error: %s",
+                    course.moodle_id,
+                    exc,
+                )
+                return []
             return [
                 item.model_copy(update={"course": course.title})
                 for item in modules

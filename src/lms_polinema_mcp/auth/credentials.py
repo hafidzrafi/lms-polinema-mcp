@@ -22,13 +22,13 @@ class CredentialStore:
         cred_file = settings.credentials_file
         if cred_file is None:
             raise CredentialsNotFoundError(
-                "No stored credentials found. Run 'uv run auth.py' to configure."
+                "No stored credentials found. Run 'polms setup' to configure."
             )
         if cred_file.is_symlink():
             raise CredentialsNotFoundError("Refusing to read symlinked credentials.")
         if not cred_file.exists():
             raise CredentialsNotFoundError(
-                "No stored credentials found. Run 'uv run auth.py' to configure."
+                "No stored credentials found. Run 'polms setup' to configure."
             )
 
         try:
