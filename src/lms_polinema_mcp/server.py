@@ -9,6 +9,7 @@ import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
+from lms_polinema_mcp import __version__
 from lms_polinema_mcp.auth.credentials import CredentialStore
 from lms_polinema_mcp.auth.refresh import SessionRefresher
 from lms_polinema_mcp.auth.session import SessionManager
@@ -33,7 +34,7 @@ from lms_polinema_mcp.services.spada import SpadaScraper
 
 logger = logging.getLogger(__name__)
 
-mcp = MCPServer("lms-polinema-mcp")
+mcp = MCPServer("lms-polinema-mcp", version=__version__)
 _READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 _T = TypeVar("_T")
@@ -151,7 +152,8 @@ async def lms_list_courses() -> list[Course]:
         async with create_spada_client(polimaspada) as retry_client:
             courses = await SpadaScraper(retry_client).get_enrolled_courses()
 
-    _course_cache.set("enrolled", courses)
+    if courses:
+        _course_cache.set("enrolled", courses)
     return courses
 
 

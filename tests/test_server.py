@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from lms_polinema_mcp import server
+from lms_polinema_mcp import __version__, server
 from lms_polinema_mcp.exceptions import CredentialsNotFoundError, SessionExpiredError
 from lms_polinema_mcp.models.assignment import AssignmentDetail
 from lms_polinema_mcp.models.course import Course
@@ -233,3 +233,30 @@ async def test_lms_list_courses_closes_first_client_before_retry():
     mock_invalidate.assert_called_once()
     assert events.index("exit:first") < events.index("auth:True")
     assert events.index("auth:True") < events.index("enter:retry")
+
+
+@pytest.mark.asyncio
+async def test_lms_list_courses_does_not_cache_empty_result():
+    client = AsyncMock()
+    client.__aenter__.return_value = client
+    scraper = AsyncMock()
+    scraper.get_enrolled_courses.return_value = []
+
+    with (
+        patch.object(
+            server,
+            "_get_authenticated_sessions",
+            new_callable=AsyncMock,
+            return_value=("moodle", "spada"),
+        ),
+        patch.object(server, "create_spada_client", return_value=client),
+        patch.object(server, "SpadaScraper", return_value=scraper),
+    ):
+        result = await server.lms_list_courses()
+
+    assert result == []
+    assert server._course_cache.get("enrolled") is None
+
+
+def test_mcp_server_exposes_package_version():
+    assert server.mcp.version == __version__
