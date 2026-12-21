@@ -1,4 +1,4 @@
-"""Unit tests for interactive auth.py credential verification before save."""
+"""Unit tests for backward-compatible auth.py wrapper and plms auth."""
 
 import importlib.util
 from pathlib import Path
@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lms_polinema_mcp import cli
 from lms_polinema_mcp.exceptions import AuthenticationError
 
 
@@ -26,9 +27,9 @@ def test_auth_does_not_save_credentials_when_login_fails():
     mock_refresher.refresh.side_effect = AuthenticationError("invalid credentials")
 
     with (
-        patch.object(auth, "CredentialStore", return_value=mock_store),
-        patch.object(auth, "SessionManager", return_value=MagicMock()),
-        patch.object(auth, "SessionRefresher", return_value=mock_refresher),
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch.object(cli, "SessionRefresher", return_value=mock_refresher),
         patch("builtins.input", return_value="000000000000"),
         patch("getpass.getpass", return_value="wrong_pw"),
         pytest.raises(SystemExit) as exc_info,
@@ -50,9 +51,9 @@ def test_auth_saves_credentials_only_after_login_succeeds():
     mock_refresher.refresh.return_value = ("moodle", "spada")
 
     with (
-        patch.object(auth, "CredentialStore", return_value=mock_store),
-        patch.object(auth, "SessionManager", return_value=MagicMock()),
-        patch.object(auth, "SessionRefresher", return_value=mock_refresher),
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch.object(cli, "SessionRefresher", return_value=mock_refresher),
         patch("builtins.input", return_value="000000000000"),
         patch("getpass.getpass", return_value="good_pw"),
     ):
@@ -62,3 +63,37 @@ def test_auth_saves_credentials_only_after_login_succeeds():
         credentials=("000000000000", "good_pw")
     )
     mock_store.save.assert_called_once_with("000000000000", "good_pw")
+
+
+def test_run_auth_cancel_empty_and_eof_paths():
+    mock_store = MagicMock()
+    mock_store.exists.return_value = True
+
+    with (
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch("builtins.input", return_value="n"),
+    ):
+        assert cli.run_auth() == 0
+
+    mock_store.exists.return_value = False
+    with (
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch("builtins.input", return_value=""),
+    ):
+        assert cli.run_auth() == 1
+
+    with (
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch("builtins.input", side_effect=EOFError),
+    ):
+        assert cli.run_auth() == 1
+
+    with (
+        patch.object(cli, "CredentialStore", return_value=mock_store),
+        patch.object(cli, "SessionManager", return_value=MagicMock()),
+        patch("builtins.input", side_effect=KeyboardInterrupt),
+    ):
+        assert cli.run_auth() == 130
