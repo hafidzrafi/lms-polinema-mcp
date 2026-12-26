@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-26
+
+### Changed
+- Clarified interactive authentication prompts in `polms auth` and `polms setup` to explicitly ask for `SIAKAD NIM` and `SIAKAD Password`.
+- Added an opt-in prompt at the end of `polms setup` to install `polms` onto `PATH` via `uv tool install --upgrade polms` when `uv` is available and `polms` is not yet installed globally.
+- Added a deprecation warning to `stderr` in the legacy root `auth.py` wrapper directing users to `polms auth`.
+- Configured `server.json` manifest and automated checksum-verified GitHub OIDC publishing to the Official MCP Registry (`registry.modelcontextprotocol.io`), plus added a redacted terminal demo GIF and `uv tool install` instructions to `README.md`.
+- Upgraded locked `mcp` SDK to `2.4.1`, bumped `uv_build` constraint to `>=0.14.0,<0.15`, and enabled `slots=True` on internal frozen dataclasses.
+
+### Fixed
+- Declared explicit `destructive_hint=False` and `idempotent_hint=True` on all read-only MCP tool annotations.
+- Narrowed `.gitignore` by removing the overly broad `docs/` entry and aligned stale test module docstrings to `polms`.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
@@ -85,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automated Playwright-based session refresh across SIAKAD, SPADA, and Moodle, plus interactive `auth.py` setup.
 - In-memory TTL caching and `LMS_POLINEMA_*` environment variable configuration.
 
-[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.0...v0.2.1

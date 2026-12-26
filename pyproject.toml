@@ -1,6 +1,6 @@
 [project]
 name = "polms"
-version = "0.3.0"
+version = "0.3.1"
 description = "CLI and MCP server for LMS State Polytechnic of Malang (Polinema)"
 readme = "README.md"
 license = "MIT"
@@ -61,5 +61,5 @@ package = true
 module-name = "lms_polinema_mcp"
 
 [build-system]
-requires = ["uv_build>=0.12.13,<0.13.0"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
