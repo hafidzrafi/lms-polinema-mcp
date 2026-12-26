@@ -1,4 +1,4 @@
-"""Unit tests for plms doctor diagnostics."""
+"""Unit tests for polms doctor diagnostics."""
 
 import json
 import os
@@ -138,3 +138,11 @@ async def test_doctor_checks_session_file_symlink_and_loose_mode(
     if os.name == "posix":
         assert spada_res.status == "warn"
         assert "0o600" in spada_res.detail
+
+
+def test_internal_dataclasses_use_slots():
+    from lms_polinema_mcp.setup_clients import UpdatePlan
+
+    assert hasattr(doctor.CheckResult, "__slots__")
+    assert hasattr(ClientTarget, "__slots__")
+    assert hasattr(UpdatePlan, "__slots__")

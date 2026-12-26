@@ -35,7 +35,12 @@ from lms_polinema_mcp.services.spada import SpadaScraper
 logger = logging.getLogger(__name__)
 
 mcp = MCPServer("lms-polinema-mcp", version=__version__)
-_READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=True)
+_READ_ONLY = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=True,
+)
 
 _T = TypeVar("_T")
 

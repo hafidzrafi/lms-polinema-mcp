@@ -184,6 +184,8 @@ async def test_all_tools_annotated_read_only():
     for tool in tools:
         assert tool.annotations is not None
         assert tool.annotations.read_only_hint is True
+        assert tool.annotations.destructive_hint is False
+        assert tool.annotations.idempotent_hint is True
         assert tool.annotations.open_world_hint is True
         assert not isinstance(tool.annotations, MagicMock)
 
@@ -260,6 +262,13 @@ async def test_lms_list_courses_does_not_cache_empty_result():
 
 def test_mcp_server_exposes_package_version():
     assert server.mcp.version == __version__
+
+
+def test_mcp_read_only_annotations_are_explicit():
+    assert server._READ_ONLY.read_only_hint is True
+    assert server._READ_ONLY.destructive_hint is False
+    assert server._READ_ONLY.idempotent_hint is True
+    assert server._READ_ONLY.open_world_hint is True
 
 
 @pytest.mark.asyncio

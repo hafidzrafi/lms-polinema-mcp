@@ -20,7 +20,7 @@ from lms_polinema_mcp.setup_clients import get_registered_clients
 CheckStatus = Literal["ok", "warn", "fail"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class CheckResult:
     """Single diagnostic check result."""
 
