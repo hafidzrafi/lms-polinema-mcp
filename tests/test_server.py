@@ -14,11 +14,15 @@ from lms_polinema_mcp.models.course import Course
 @pytest.fixture(autouse=True)
 def reset_server_state():
     server._course_cache.clear()
+    server._assignment_detail_cache.clear()
+    server._quiz_detail_cache.clear()
     server._refresh_generation = 0
     server._refresh_lock = None
     server._refresh_lock_loop = None
     yield
     server._course_cache.clear()
+    server._assignment_detail_cache.clear()
+    server._quiz_detail_cache.clear()
     server._refresh_generation = 0
     server._refresh_lock = None
     server._refresh_lock_loop = None
@@ -180,10 +184,19 @@ async def test_all_tools_annotated_read_only():
         "lms_get_assignment_detail",
         "lms_list_materials",
         "lms_check_deadlines",
+        "lms_get_course_grades",
+        "lms_list_announcements",
+        "lms_list_quizzes",
+        "lms_get_quiz_detail",
+        "lms_get_quiz_review",
+        "lms_download_material",
+        "lms_read_material",
     }
+    cache_write_tools = {"lms_download_material", "lms_read_material"}
     for tool in tools:
         assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is True
+        expected_read_only = tool.name not in cache_write_tools
+        assert tool.annotations.read_only_hint is expected_read_only
         assert tool.annotations.destructive_hint is False
         assert tool.annotations.idempotent_hint is True
         assert tool.annotations.open_world_hint is True

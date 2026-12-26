@@ -295,7 +295,7 @@ async def test_get_deadlines_concurrent_success():
         url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=101",
     )
 
-    scraper.get_all_assignments = AsyncMock(return_value=[assign])
+    scraper.get_course_modules = AsyncMock(return_value=[assign])
 
     mock_detail = MagicMock(
         due_date="Thursday, 3 September 2026",
@@ -327,7 +327,7 @@ async def test_get_deadlines_partial_failure():
         url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=101",
     )
 
-    scraper.get_all_assignments = AsyncMock(return_value=[assign])
+    scraper.get_course_modules = AsyncMock(return_value=[assign])
     scraper.get_assignment_detail = AsyncMock(side_effect=ParseError("Network error"))
 
     deadlines = await scraper.get_deadlines([course])
@@ -418,7 +418,7 @@ async def test_get_deadlines_propagates_session_expired():
         title="Task",
         url="https://lmsslc.polinema.ac.id/mod/assign/view.php?id=101",
     )
-    scraper.get_all_assignments = AsyncMock(return_value=[assign])
+    scraper.get_course_modules = AsyncMock(return_value=[assign])
     scraper.get_assignment_detail = AsyncMock(
         side_effect=SessionExpiredError("expired")
     )

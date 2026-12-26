@@ -23,11 +23,13 @@ class Settings(BaseSettings):
     moodle_cookie_name: str = "MoodleSession"
 
     session_dir: Path = Path.home() / ".lms_polinema"
+    cache_dir: Path | None = None
     moodle_session_file: Path | None = None
     spada_session_file: Path | None = None
     credentials_file: Path | None = None
 
     http_timeout: float = Field(default=20.0, gt=0)
+    max_download_mb: int = Field(default=50, ge=0)
     # Optional path to a PEM CA bundle (for example certifi + campus intermediate CA).
     ca_bundle: Path | None = None
     # When None, TLS is verified for every host except insecure_ssl_hosts.
@@ -41,6 +43,7 @@ class Settings(BaseSettings):
 
     course_cache_ttl_seconds: int = Field(default=1800, ge=0)
     session_cache_ttl_seconds: int = Field(default=300, ge=0)
+    detail_cache_ttl_seconds: int = Field(default=120, ge=0)
 
     # Intentionally do not auto-load CWD .env: launching from an untrusted directory
     # could override base URLs or TLS settings and hijack credentials.
@@ -49,9 +52,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    @field_validator("ca_bundle", mode="before")
+    @field_validator("ca_bundle", "cache_dir", mode="before")
     @classmethod
-    def _empty_ca_bundle_to_none(cls, value: object) -> object:
+    def _empty_path_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():
             return None
         return value
@@ -77,6 +80,11 @@ class Settings(BaseSettings):
     def model_post_init(self, __context: object) -> None:
         """Normalize paths and initialize default file locations inside session_dir."""
         self.session_dir = self.session_dir.expanduser()
+        self.cache_dir = (
+            self.cache_dir.expanduser()
+            if self.cache_dir is not None
+            else self.session_dir / "cache"
+        )
         if self.ca_bundle is not None:
             self.ca_bundle = self.ca_bundle.expanduser()
         self.moodle_session_file = (

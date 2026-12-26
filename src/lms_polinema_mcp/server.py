@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import TypeVar
 
 import httpx
@@ -21,13 +22,21 @@ from lms_polinema_mcp.exceptions import (
     LMSError,
     SessionExpiredError,
 )
+from lms_polinema_mcp.models.announcement import AnnouncementsResult
 from lms_polinema_mcp.models.assignment import (
     AssignmentDetail,
     AssignmentSummary,
     DeadlineItem,
 )
 from lms_polinema_mcp.models.course import Course
-from lms_polinema_mcp.models.material import CourseMaterial, ModuleType
+from lms_polinema_mcp.models.grade import GradeItem
+from lms_polinema_mcp.models.material import (
+    CourseMaterial,
+    DownloadedMaterial,
+    MaterialContent,
+    ModuleType,
+)
+from lms_polinema_mcp.models.quiz import QuizDetail, QuizReviewResult, QuizSummary
 from lms_polinema_mcp.services.http import create_moodle_client, create_spada_client
 from lms_polinema_mcp.services.moodle import MoodleScraper
 from lms_polinema_mcp.services.spada import SpadaScraper
@@ -41,6 +50,12 @@ _READ_ONLY = ToolAnnotations(
     idempotent_hint=True,
     open_world_hint=True,
 )
+_CACHE_WRITE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=True,
+)
 
 _T = TypeVar("_T")
 
@@ -49,6 +64,12 @@ _credential_store = CredentialStore()
 _refresher = SessionRefresher(_credential_store, _session_manager)
 _course_cache: TTLCache[list[Course]] = TTLCache(
     ttl_seconds=settings.course_cache_ttl_seconds
+)
+_assignment_detail_cache: TTLCache[AssignmentDetail] = TTLCache(
+    ttl_seconds=settings.detail_cache_ttl_seconds
+)
+_quiz_detail_cache: TTLCache[QuizDetail] = TTLCache(
+    ttl_seconds=settings.detail_cache_ttl_seconds
 )
 _refresh_lock: asyncio.Lock | None = None
 _refresh_lock_loop: asyncio.AbstractEventLoop | None = None
@@ -127,13 +148,25 @@ async def _run_moodle_tool(
     moodle_session, _ = await _get_authenticated_sessions()
     async with create_moodle_client(moodle_session) as client:
         try:
-            return await operation(MoodleScraper(client))
+            return await operation(
+                MoodleScraper(
+                    client,
+                    assignment_cache=_assignment_detail_cache,
+                    quiz_cache=_quiz_detail_cache,
+                )
+            )
         except SessionExpiredError:
             _session_manager.invalidate_cache()
 
     moodle_session, _ = await _get_authenticated_sessions(force_refresh=True)
     async with create_moodle_client(moodle_session) as retry_client:
-        return await operation(MoodleScraper(retry_client))
+        return await operation(
+            MoodleScraper(
+                retry_client,
+                assignment_cache=_assignment_detail_cache,
+                quiz_cache=_quiz_detail_cache,
+            )
+        )
 
 
 @mcp.tool(annotations=_READ_ONLY)
@@ -162,9 +195,18 @@ async def lms_list_courses() -> list[Course]:
     return courses
 
 
+def _require_positive_id(value: int, name: str) -> int:
+    """Validate that an integer Moodle resource identifier is strictly positive."""
+    if isinstance(value, bool) or value <= 0:
+        raise ValueError(f"{name} must be a positive integer, got {value}.")
+    return value
+
+
 @mcp.tool(annotations=_READ_ONLY)
 async def lms_list_assignments(course_id: int | None = None) -> list[AssignmentSummary]:
     """Return all active assignments, optionally filtered by specific course_id."""
+    if course_id is not None:
+        _require_positive_id(course_id, "course_id")
     courses = await lms_list_courses()
     return await _run_moodle_tool(
         lambda scraper: scraper.get_all_assignments(courses, course_id_filter=course_id)
@@ -174,6 +216,7 @@ async def lms_list_assignments(course_id: int | None = None) -> list[AssignmentS
 @mcp.tool(annotations=_READ_ONLY)
 async def lms_get_assignment_detail(assignment_id: int) -> AssignmentDetail:
     """Return assignment instructions, attachments, and submission status."""
+    _require_positive_id(assignment_id, "assignment_id")
     return await _run_moodle_tool(
         lambda scraper: scraper.get_assignment_detail(assignment_id)
     )
@@ -182,6 +225,7 @@ async def lms_get_assignment_detail(assignment_id: int) -> AssignmentDetail:
 @mcp.tool(annotations=_READ_ONLY)
 async def lms_list_materials(course_id: int) -> list[CourseMaterial]:
     """Return course material items for a specific Moodle course_id."""
+    _require_positive_id(course_id, "course_id")
 
     async def _fetch(scraper: MoodleScraper) -> list[CourseMaterial]:
         modules = await scraper.get_course_modules(course_id)
@@ -199,6 +243,83 @@ async def lms_check_deadlines() -> list[DeadlineItem]:
     """Return deadline summary for all active assignments across enrolled courses."""
     courses = await lms_list_courses()
     return await _run_moodle_tool(lambda scraper: scraper.get_deadlines(courses))
+
+
+@mcp.tool(annotations=_READ_ONLY)
+async def lms_get_course_grades(course_id: int) -> list[GradeItem]:
+    """Return Moodle grade report items for a specific course_id."""
+    _require_positive_id(course_id, "course_id")
+    return await _run_moodle_tool(lambda scraper: scraper.get_course_grades(course_id))
+
+
+@mcp.tool(annotations=_READ_ONLY)
+async def lms_list_announcements(course_id: int) -> AnnouncementsResult:
+    """Return course forum announcements, or status='no_forum' when none exists."""
+    _require_positive_id(course_id, "course_id")
+    return await _run_moodle_tool(
+        lambda scraper: scraper.get_course_announcements(course_id)
+    )
+
+
+@mcp.tool(annotations=_READ_ONLY)
+async def lms_list_quizzes(course_id: int | None = None) -> list[QuizSummary]:
+    """Return read-only quiz summaries across enrolled courses."""
+    if course_id is not None:
+        _require_positive_id(course_id, "course_id")
+    courses = await lms_list_courses()
+    return await _run_moodle_tool(
+        lambda scraper: scraper.get_all_quizzes(courses, course_id_filter=course_id)
+    )
+
+
+@mcp.tool(annotations=_READ_ONLY)
+async def lms_get_quiz_detail(quiz_id: int) -> QuizDetail:
+    """Return read-only quiz metadata and attempt history from mod/quiz/view.php."""
+    _require_positive_id(quiz_id, "quiz_id")
+    return await _run_moodle_tool(lambda scraper: scraper.get_quiz_detail(quiz_id))
+
+
+@mcp.tool(annotations=_READ_ONLY)
+async def lms_get_quiz_review(
+    quiz_id: int, attempt_id: int | None = None
+) -> QuizReviewResult:
+    """Return quiz review questions when permitted by Moodle's review gate."""
+    _require_positive_id(quiz_id, "quiz_id")
+    if attempt_id is not None:
+        _require_positive_id(attempt_id, "attempt_id")
+    return await _run_moodle_tool(
+        lambda scraper: scraper.get_quiz_review(quiz_id, attempt_id=attempt_id)
+    )
+
+
+async def download_material_to(
+    url: str, dest_dir: str | None = None
+) -> DownloadedMaterial:
+    """Internal CLI helper allowing an explicit user-chosen output directory."""
+    target_dir: Path | None = None
+    if dest_dir is not None:
+        if not dest_dir.strip():
+            raise ValueError("Destination directory cannot be empty or whitespace.")
+        target_dir = Path(dest_dir)
+    return await _run_moodle_tool(
+        lambda scraper: scraper.download_material(url, dest_dir=target_dir)
+    )
+
+
+@mcp.tool(annotations=_CACHE_WRITE)
+async def lms_download_material(url: str) -> DownloadedMaterial:
+    """Download an original Moodle file into the private 0o600 local cache."""
+    return await _run_moodle_tool(
+        lambda scraper: scraper.download_material(url, dest_dir=None)
+    )
+
+
+@mcp.tool(annotations=_CACHE_WRITE)
+async def lms_read_material(url: str, max_chars: int = 20000) -> MaterialContent:
+    """Read text from Moodle page/folder/text material, or cache binary file."""
+    return await _run_moodle_tool(
+        lambda scraper: scraper.read_material(url, max_chars=max_chars)
+    )
 
 
 def main() -> None:

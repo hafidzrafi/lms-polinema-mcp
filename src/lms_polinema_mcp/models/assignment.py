@@ -1,5 +1,7 @@
 """Data models representing assignments, submissions, and deadlines."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -36,10 +38,11 @@ class AssignmentDetail(BaseModel):
 
 
 class DeadlineItem(BaseModel):
-    """Summary item for active assignment deadlines."""
+    """Summary item for active assignment or quiz deadlines."""
 
     course: str
     title: str
+    item_type: Literal["assignment", "quiz"] = "assignment"
     due_date: str | None = None
     time_remaining: str | None = None
     submission_status: str = "Unknown"

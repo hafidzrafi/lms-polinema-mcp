@@ -44,6 +44,13 @@ SUBCOMMANDS: tuple[str, ...] = (
     "assignment",
     "materials",
     "deadlines",
+    "grades",
+    "announcements",
+    "quizzes",
+    "quiz",
+    "quiz-review",
+    "download",
+    "read",
 )
 
 
@@ -193,6 +200,120 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show assignment deadlines across all enrolled courses.",
     )
     deadlines_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    grades_parser = subparsers.add_parser(
+        "grades",
+        help="Show grade report items for a specific Moodle course.",
+    )
+    grades_parser.add_argument(
+        "course_id",
+        type=int,
+        help="Moodle course ID.",
+    )
+    grades_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    announcements_parser = subparsers.add_parser(
+        "announcements",
+        help="List course announcements from the Moodle course forum.",
+    )
+    announcements_parser.add_argument(
+        "course_id",
+        type=int,
+        help="Moodle course ID.",
+    )
+    announcements_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    quizzes_parser = subparsers.add_parser(
+        "quizzes",
+        help="List quizzes across enrolled courses.",
+    )
+    quizzes_parser.add_argument(
+        "--course-id",
+        type=int,
+        default=None,
+        help="Filter quizzes to a specific Moodle course ID.",
+    )
+    quizzes_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    quiz_parser = subparsers.add_parser(
+        "quiz",
+        help="Show read-only metadata and attempt summary for a quiz.",
+    )
+    quiz_parser.add_argument("quiz_id", type=int, help="Moodle quiz ID.")
+    quiz_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    quiz_review_parser = subparsers.add_parser(
+        "quiz-review",
+        help="Show quiz review questions when permitted by Moodle review settings.",
+    )
+    quiz_review_parser.add_argument("quiz_id", type=int, help="Moodle quiz ID.")
+    quiz_review_parser.add_argument(
+        "--attempt-id",
+        type=int,
+        default=None,
+        help="Optional Moodle attempt ID (defaults to latest attempt).",
+    )
+    quiz_review_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    download_parser = subparsers.add_parser(
+        "download",
+        help="Download an original Moodle material file to local 0o600 cache.",
+    )
+    download_parser.add_argument("url", help="Moodle HTTPS material or file URL.")
+    download_parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional target directory (defaults to ~/.lms_polinema/cache).",
+    )
+    download_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit output as JSON.",
+    )
+
+    read_parser = subparsers.add_parser(
+        "read",
+        help="Read text from a Moodle page/folder/text resource, or download binary.",
+    )
+    read_parser.add_argument("url", help="Moodle HTTPS material URL.")
+    read_parser.add_argument(
+        "--max-chars",
+        type=int,
+        default=20000,
+        help="Maximum characters to return for text/page materials (default: 20000).",
+    )
+    read_parser.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
@@ -507,6 +628,129 @@ async def _run_read_command(args: argparse.Namespace) -> int:
                 )
         return 0
 
+    if args.command == "grades":
+        grades = await server.lms_get_course_grades(args.course_id)
+        if args.as_json:
+            print(json.dumps([g.model_dump() for g in grades], indent=2))
+        else:
+            if not grades:
+                print("No grade items found.")
+            for item in grades:
+                prefix = "[TOTAL] " if item.is_total else ""
+                print(
+                    f"{prefix}{item.item_name}: {item.grade} "
+                    f"({item.percentage}, range {item.range})"
+                )
+        return 0
+
+    if args.command == "announcements":
+        result = await server.lms_list_announcements(args.course_id)
+        if args.as_json:
+            print(json.dumps(result.model_dump(), indent=2))
+        else:
+            if result.status == "no_forum":
+                print("No announcement forum found for this course (no_forum).")
+            elif not result.announcements:
+                print("No announcements found.")
+            else:
+                for item in result.announcements:
+                    when = f" ({item.posted_at})" if item.posted_at else ""
+                    print(f"- {item.title}{when}  {item.url}")
+        return 0
+
+    if args.command == "quizzes":
+        quizzes = await server.lms_list_quizzes(course_id=args.course_id)
+        if args.as_json:
+            print(json.dumps([q.model_dump() for q in quizzes], indent=2))
+        else:
+            if not quizzes:
+                print("No quizzes found.")
+            for item in quizzes:
+                closes = item.closes_at or "No close time"
+                print(
+                    f"{item.quiz_id:>6}  [{item.course}] {item.title} "
+                    f"(closes: {closes}, review: {item.review_state})"
+                )
+        return 0
+
+    if args.command == "quiz":
+        detail = await server.lms_get_quiz_detail(args.quiz_id)
+        if args.as_json:
+            print(json.dumps(detail.model_dump(), indent=2))
+        else:
+            print(f"Title           : {detail.title}")
+            print(f"Quiz ID         : {detail.quiz_id}")
+            if detail.opens_at:
+                print(f"Opens           : {detail.opens_at}")
+            if detail.closes_at:
+                print(f"Closes          : {detail.closes_at}")
+            if detail.time_limit:
+                print(f"Time Limit      : {detail.time_limit}")
+            if detail.attempts_allowed:
+                print(f"Attempts Allowed: {detail.attempts_allowed}")
+            print(f"Review State    : {detail.review_state}")
+            print(f"URL             : {detail.url}")
+            if detail.attempts:
+                print("\nAttempts:")
+                for idx, att in enumerate(detail.attempts, start=1):
+                    print(
+                        f"  #{idx} {att.state} | grade={att.grade or '-'} "
+                        f"| review={att.review_state}"
+                    )
+        return 0
+
+    if args.command == "quiz-review":
+        review = await server.lms_get_quiz_review(
+            args.quiz_id, attempt_id=args.attempt_id
+        )
+        if args.as_json:
+            print(json.dumps(review.model_dump(), indent=2))
+        else:
+            print(f"Quiz ID     : {review.quiz_id}")
+            print(f"Review State: {review.review_state}")
+            if review.reason:
+                print(f"Reason      : {review.reason}")
+            for q in review.questions:
+                print(f"\nQ{q.question_number} [{q.state}] {q.question_text}")
+                if q.correct_answer:
+                    print(f"  Correct: {q.correct_answer}")
+                if q.feedback:
+                    print(f"  Feedback: {q.feedback}")
+        return 0
+
+    if args.command == "download":
+        downloaded = await server.download_material_to(args.url, dest_dir=args.output)
+        if args.as_json:
+            print(json.dumps(downloaded.model_dump(), indent=2))
+        else:
+            print(
+                f"Downloaded {downloaded.filename} ({downloaded.size_bytes} bytes, "
+                f"{downloaded.content_type}) -> {downloaded.local_path}"
+            )
+        return 0
+
+    if args.command == "read":
+        content = await server.lms_read_material(args.url, max_chars=args.max_chars)
+        if args.as_json:
+            print(json.dumps(content.model_dump(), indent=2))
+        else:
+            if content.kind == "folder":
+                for f in content.files:
+                    print(f"- {f.filename}  {f.url}")
+            elif content.kind == "binary" and content.downloaded is not None:
+                print(
+                    f"Binary file saved to {content.downloaded.local_path} "
+                    f"({content.downloaded.content_type}, "
+                    f"{content.downloaded.size_bytes} bytes)"
+                )
+            else:
+                if content.title:
+                    print(f"# {content.title}\n")
+                print(content.text)
+                if content.truncated:
+                    print("\n[truncated]")
+        return 0
+
     return 2
 
 
@@ -560,7 +804,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         sys.exit(141)
     except KeyboardInterrupt:
         sys.exit(130)
-    except (LMSError, httpx.HTTPError, OSError) as exc:
+    except (LMSError, httpx.HTTPError, OSError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
