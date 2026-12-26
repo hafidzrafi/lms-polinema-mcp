@@ -8,6 +8,7 @@ from lms_polinema_mcp.cli import run_auth
 
 def main() -> None:
     """Delegate interactive credential setup to polms auth."""
+    print("Deprecated: use 'polms auth' instead of 'auth.py'.", file=sys.stderr)
     code = run_auth()
     if code != 0:
         sys.exit(code)

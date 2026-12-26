@@ -1,4 +1,4 @@
-"""Unit tests for plms CLI entrypoint, help, typo suggestions, and subcommands."""
+"""Unit tests for polms CLI entrypoint, help, typo suggestions, and subcommands."""
 
 import json
 from pathlib import Path
@@ -240,7 +240,8 @@ def test_run_setup_dry_run_does_not_write(tmp_path: Path, capsys):
     assert "Dry run complete" in out
 
 
-def test_run_setup_interactive_paths_and_conflicts(tmp_path: Path, capsys):
+def test_run_setup_interactive_paths_and_conflicts(tmp_path: Path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_offer_global_install", lambda: 0)
     with (
         patch(
             "lms_polinema_mcp.cli.detect_clients",
@@ -337,3 +338,135 @@ def test_run_setup_interactive_paths_and_conflicts(tmp_path: Path, capsys):
         cli.main(["setup", "--skip-auth", "--client", "cursor"])
     written = json.loads(cfg.read_text(encoding="utf-8"))
     assert written["mcpServers"][SERVER_KEY]["args"] == ["polms"]
+
+
+def test_offer_global_install_skips_when_polms_on_path_or_uv_missing():
+    with (
+        patch.object(
+            cli,
+            "find_durable_executable",
+            side_effect=lambda name: (
+                "/usr/local/bin/polms" if name == "polms" else "/usr/local/bin/uv"
+            ),
+        ),
+        patch("builtins.input") as mock_input,
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        assert cli._offer_global_install() == 0
+    mock_input.assert_not_called()
+    mock_run.assert_not_called()
+
+    with (
+        patch.object(cli, "find_durable_executable", return_value=None),
+        patch("builtins.input") as mock_input,
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        assert cli._offer_global_install() == 0
+    mock_input.assert_not_called()
+    mock_run.assert_not_called()
+
+
+def test_offer_global_install_runs_uv_tool_install_and_handles_edge_cases(capsys):
+    def fake_which(name: str) -> str | None:
+        return "/Users/test/.local/bin/uv" if name == "uv" else None
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", return_value="y"),
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value.returncode = 0
+        assert cli._offer_global_install() == 0
+    mock_run.assert_called_once_with(
+        ["/Users/test/.local/bin/uv", "tool", "install", "--upgrade", "polms"],
+        check=False,
+    )
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", return_value="n"),
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        assert cli._offer_global_install() == 0
+    mock_run.assert_not_called()
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", return_value="y"),
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value.returncode = 2
+        assert cli._offer_global_install() == 0
+    err = capsys.readouterr().err
+    assert "Warning:" in err
+    assert "status 2" in err
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", return_value="y"),
+        patch(
+            "lms_polinema_mcp.cli.subprocess.run",
+            side_effect=OSError("exec format error"),
+        ),
+    ):
+        assert cli._offer_global_install() == 0
+    assert "exec format error" in capsys.readouterr().err
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", return_value="y"),
+        patch("lms_polinema_mcp.cli.subprocess.run", side_effect=KeyboardInterrupt),
+    ):
+        assert cli._offer_global_install() == 130
+    assert "Setup canceled." in capsys.readouterr().out
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", side_effect=EOFError),
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        assert cli._offer_global_install() == 1
+    mock_run.assert_not_called()
+    assert "Input stream closed" in capsys.readouterr().err
+
+    with (
+        patch.object(cli, "find_durable_executable", side_effect=fake_which),
+        patch("builtins.input", side_effect=KeyboardInterrupt),
+        patch("lms_polinema_mcp.cli.subprocess.run") as mock_run,
+    ):
+        assert cli._offer_global_install() == 130
+    mock_run.assert_not_called()
+    assert "Setup canceled." in capsys.readouterr().out
+
+
+def test_run_setup_dry_run_never_offers_global_install(tmp_path: Path):
+    (tmp_path / ".cursor").mkdir()
+    with (
+        patch(
+            "lms_polinema_mcp.cli.detect_clients",
+            return_value=detect_clients(home=tmp_path, platform_name="darwin"),
+        ),
+        patch(
+            "lms_polinema_mcp.cli.build_server_entry",
+            return_value={"command": "/opt/homebrew/bin/uvx", "args": ["polms"]},
+        ),
+        patch.object(cli, "_offer_global_install") as mock_offer,
+    ):
+        assert cli.run_setup(dry_run=True, skip_auth=True, client_filter="cursor") == 0
+    mock_offer.assert_not_called()
+
+
+def test_run_setup_propagates_global_install_exit_code(tmp_path: Path):
+    with (
+        patch(
+            "lms_polinema_mcp.cli.detect_clients",
+            return_value=detect_clients(home=tmp_path, platform_name="darwin"),
+        ),
+        patch(
+            "lms_polinema_mcp.cli.build_server_entry",
+            return_value={"command": "/opt/homebrew/bin/uvx", "args": ["polms"]},
+        ),
+        patch.object(cli, "_offer_global_install", return_value=130) as mock_offer,
+    ):
+        assert cli.run_setup(dry_run=False, skip_auth=True) == 130
+    mock_offer.assert_called_once()

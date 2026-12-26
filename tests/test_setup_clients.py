@@ -252,6 +252,21 @@ def test_resolve_uvx_command_rejects_relative_path():
         assert resolve_uvx_command() == "uvx"
 
 
+def test_find_durable_executable_rejects_uvx_archive_cache_and_tmp():
+    from lms_polinema_mcp.setup_clients import find_durable_executable
+
+    uvx_cache_bin = "/Users/student/.cache/uv/archive-v0/abc123def/bin/polms"
+    with patch(
+        "lms_polinema_mcp.setup_clients.shutil.which", return_value=uvx_cache_bin
+    ):
+        assert find_durable_executable("polms") is None
+
+    with patch(
+        "lms_polinema_mcp.setup_clients.shutil.which", return_value="/tmp/polms"
+    ):
+        assert find_durable_executable("polms") is None
+
+
 def test_build_server_entry_falls_back_to_polms_when_uvx_missing():
     def fake_which(name: str) -> str | None:
         return "/usr/local/bin/polms" if name == "polms" else None

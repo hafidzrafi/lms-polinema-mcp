@@ -25,7 +25,7 @@ SUPPORTED_CLIENTS: tuple[str, ...] = (
 PlanStatus = Literal["create", "update", "unchanged", "foreign_conflict", "error"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ClientTarget:
     """Represents a detected MCP client configuration target."""
 
@@ -35,7 +35,7 @@ class ClientTarget:
     detected: bool
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class UpdatePlan:
     """Planned configuration change for a single MCP client."""
 
@@ -47,7 +47,7 @@ class UpdatePlan:
     error: str | None = None
 
 
-def _find_durable_executable(name: str) -> str | None:
+def find_durable_executable(name: str) -> str | None:
     """Return a durable absolute path for executable name, or None."""
     found = shutil.which(name)
     if not found:
@@ -62,10 +62,23 @@ def _find_durable_executable(name: str) -> str | None:
     except OSError:
         resolved_candidate = candidate
 
+    if os.name == "nt":
+        try:
+            resolved_candidate.relative_to(Path.cwd().resolve())
+            return None
+        except (OSError, ValueError):
+            pass
+
+    if "archive-v0" in resolved_candidate.parts or "archive-v0" in candidate.parts:
+        return None
+
     ephemeral_roots = [Path(tempfile.gettempdir())]
-    xdg_runtime = os.environ.get("XDG_RUNTIME_DIR")
-    if xdg_runtime:
-        ephemeral_roots.append(Path(xdg_runtime))
+    if os.name == "posix":
+        ephemeral_roots.extend([Path("/tmp"), Path("/var/tmp"), Path("/dev/shm")])
+    for env_var in ("XDG_RUNTIME_DIR", "UV_CACHE_DIR"):
+        env_val = os.environ.get(env_var)
+        if env_val:
+            ephemeral_roots.append(Path(env_val))
 
     for root in ephemeral_roots:
         try:
@@ -88,7 +101,7 @@ def resolve_uvx_command() -> str:
     resolving symlinks into versioned cellar directories, and ignores ephemeral
     temporary or runtime directories.
     """
-    return _find_durable_executable("uvx") or "uvx"
+    return find_durable_executable("uvx") or "uvx"
 
 
 def build_server_entry(command: str | None = None) -> dict[str, object]:
@@ -100,11 +113,11 @@ def build_server_entry(command: str | None = None) -> dict[str, object]:
     if command is not None:
         return {"command": command, "args": ["polms"]}
 
-    uvx_path = _find_durable_executable("uvx")
+    uvx_path = find_durable_executable("uvx")
     if uvx_path is not None:
         return {"command": uvx_path, "args": ["polms"]}
 
-    polms_path = _find_durable_executable("polms")
+    polms_path = find_durable_executable("polms")
     if polms_path is not None:
         return {"command": polms_path, "args": []}
 

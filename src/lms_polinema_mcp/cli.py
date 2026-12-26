@@ -10,6 +10,7 @@ import getpass
 import json
 import logging
 import os
+import subprocess
 import sys
 from collections.abc import Sequence
 from typing import NoReturn
@@ -29,6 +30,7 @@ from lms_polinema_mcp.setup_clients import (
     build_manual_config_snippet,
     build_server_entry,
     detect_clients,
+    find_durable_executable,
     plan_client_update,
 )
 
@@ -218,12 +220,12 @@ def run_auth() -> int:
                 print("Operation canceled.")
                 return 0
 
-        nim = input("Enter NIM     : ").strip()
+        nim = input("Enter SIAKAD NIM     : ").strip()
         if not nim:
             print("Error: NIM cannot be empty.", file=sys.stderr)
             return 1
 
-        password = getpass.getpass("Enter Password: ")
+        password = getpass.getpass("Enter SIAKAD Password: ")
         if not password:
             print("Error: Password cannot be empty.", file=sys.stderr)
             return 1
@@ -253,6 +255,57 @@ def run_auth() -> int:
         return 130
 
 
+def _offer_global_install() -> int:
+    """Offer to install polms onto PATH via 'uv tool install' when absent."""
+    if find_durable_executable("polms") is not None:
+        return 0
+    uv_path = find_durable_executable("uv")
+    if uv_path is None:
+        return 0
+
+    try:
+        answer = (
+            input(
+                "\nInstall 'polms' onto PATH via 'uv tool install --upgrade polms' "
+                "so you can run 'polms' without 'uvx'? [y/N]: "
+            )
+            .strip()
+            .lower()
+        )
+    except KeyboardInterrupt:
+        print("\nSetup canceled.")
+        return 130
+    except EOFError:
+        print("\nError: Input stream closed.", file=sys.stderr)
+        return 1
+
+    if answer != "y":
+        return 0
+
+    try:
+        result = subprocess.run(
+            [uv_path, "tool", "install", "--upgrade", "polms"],
+            check=False,
+        )
+    except KeyboardInterrupt:
+        print("\nSetup canceled.")
+        return 130
+    except OSError as exc:
+        print(
+            f"Warning: failed to run 'uv tool install --upgrade polms': {exc}",
+            file=sys.stderr,
+        )
+        return 0
+
+    if result.returncode != 0:
+        print(
+            "Warning: 'uv tool install --upgrade polms' exited with status "
+            f"{result.returncode}. You can run it manually later.",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def run_setup(
     *,
     dry_run: bool = False,
@@ -278,6 +331,8 @@ def run_setup(
         print("No supported MCP clients detected.")
         print("\nAdd this entry manually to your MCP client configuration:")
         print(build_manual_config_snippet(server_entry=server_entry))
+        if not dry_run:
+            return _offer_global_install()
         return 0
 
     plans = [plan_client_update(target, server_entry) for target in targets]
@@ -304,7 +359,7 @@ def run_setup(
         if any(p.status == "error" for p in plans):
             return 1
         print("\nAll selected MCP clients are already up to date.")
-        return 0
+        return _offer_global_install()
 
     try:
         answer = input("\nApply these configuration changes? [y/N]: ").strip().lower()
@@ -362,7 +417,9 @@ def run_setup(
 
     if not had_error and updated_count > 0:
         print("\nRestart your MCP client to load the updated configuration.")
-    return 1 if had_error else 0
+    if had_error:
+        return 1
+    return _offer_global_install()
 
 
 async def _run_doctor_command(as_json: bool) -> int:
