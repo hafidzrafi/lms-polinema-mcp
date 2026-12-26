@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+### Added
+- Course grade report tool `lms_get_course_grades(course_id)` and CLI `polms grades <COURSE_ID>` parsing Moodle `table.user-grade`.
+- Course announcements tool `lms_list_announcements(course_id)` and CLI `polms announcements <COURSE_ID>` with explicit `no_forum` state when a course has no forum.
+- Read-only quiz tools (`lms_list_quizzes`, `lms_get_quiz_detail`, `lms_get_quiz_review`) and CLI subcommands (`quizzes`, `quiz`, `quiz-review`) strictly honoring Moodle's server-side review gate (`available`, `pending`, `blocked`).
+- Streaming material download (`lms_download_material` / `polms download`) saving original files to private `0600` cache (`LMS_POLINEMA_MAX_DOWNLOAD_MB`, default `50` MB, `0` for unlimited) and material reader (`lms_read_material` / `polms read`) for `mod/page`, `mod/folder`, `text/*`, and binary fallback.
+- Short-TTL in-memory detail caching (`LMS_POLINEMA_DETAIL_CACHE_TTL_SECONDS`, default `120`s) for assignment and quiz detail fetches.
+
+### Changed
+- Included quiz close windows in `lms_check_deadlines` (`DeadlineItem.item_type` defaults to `"assignment"` for backward compatibility).
+
+### Fixed
+- Enforced positive integer validation (`> 0`) on Moodle resource ID parameters across MCP tools.
+- Tightened `is_owned_entry()` in `setup_clients.py` to match normalized executable basenames and argument tokens instead of loose substrings.
+
 ## [0.3.1] - 2026-12-26
 
 ### Changed
@@ -98,7 +114,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automated Playwright-based session refresh across SIAKAD, SPADA, and Moodle, plus interactive `auth.py` setup.
 - In-memory TTL caching and `LMS_POLINEMA_*` environment variable configuration.
 
-[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/hafidzrafi/lms-polinema-mcp/compare/v0.2.1...v0.2.2
