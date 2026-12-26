@@ -35,13 +35,19 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           uv run python -c '
-          import os, tomllib
+          import json, os, tomllib
           from lms_polinema_mcp import __version__
           with open("pyproject.toml", "rb") as f:
               version = tomllib.load(f)["project"]["version"]
+          with open("server.json", encoding="utf-8") as f:
+              manifest = json.load(f)
           tag = os.environ["RELEASE_TAG"]
           assert tag == f"v{version}", f"Tag {tag!r} != pyproject {version!r}"
           assert __version__ == version, f"__version__ {__version__!r} != pyproject {version!r}"
+          manifest_ver = manifest["version"]
+          pkg_ver = manifest["packages"][0]["version"]
+          assert manifest_ver == version, f"server.json {manifest_ver!r} != {version!r}"
+          assert pkg_ver == version, f"server.json pkg {pkg_ver!r} != {version!r}"
           '
 
       - name: Run quality checks
@@ -50,6 +56,16 @@ jobs:
           uv run ruff format --check .
           uv run ty check
           uv run pytest
+
+      - name: Validate server.json with checksum-verified mcp-publisher
+        run: |
+          tmpdir="$(mktemp -d "${RUNNER_TEMP}/mcp-publisher.XXXXXX")"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "${tmpdir}/mcp-publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42/mcp-publisher_linux_amd64.tar.gz"
+          echo "f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694  ${tmpdir}/mcp-publisher.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf "${tmpdir}/mcp-publisher.tar.gz" -C "${tmpdir}" mcp-publisher
+          chmod 0755 "${tmpdir}/mcp-publisher"
+          "${tmpdir}/mcp-publisher" validate server.json
 
       - name: Build distribution artifacts
         run: uv build
@@ -60,8 +76,15 @@ jobs:
           name: dist
           path: dist/
 
+      - name: Upload validated server.json manifest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-manifest
+          path: server.json
+
   publish:
     needs: build
+    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -78,3 +101,28 @@ jobs:
 
       - name: Publish to PyPI via OIDC
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  publish-mcp-registry:
+    needs: publish
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Download validated server.json manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-manifest
+          path: .
+
+      - name: Install checksum-verified mcp-publisher and publish via GitHub OIDC
+        run: |
+          tmpdir="$(mktemp -d "${RUNNER_TEMP}/mcp-publisher.XXXXXX")"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "${tmpdir}/mcp-publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42/mcp-publisher_linux_amd64.tar.gz"
+          echo "f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694  ${tmpdir}/mcp-publisher.tar.gz" | sha256sum -c -
+          tar --no-same-owner -xzf "${tmpdir}/mcp-publisher.tar.gz" -C "${tmpdir}" mcp-publisher
+          chmod 0755 "${tmpdir}/mcp-publisher"
+          "${tmpdir}/mcp-publisher" login github-oidc
+          "${tmpdir}/mcp-publisher" publish server.json
