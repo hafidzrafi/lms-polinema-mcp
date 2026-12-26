@@ -1,6 +1,10 @@
+<!-- mcp-name: io.github.hafidzrafi/lms-polinema-mcp -->
+
 # polms (lms-polinema-mcp)
 
 CLI and MCP server for LMS Polinema that exposes enrolled courses, assignments, deadlines, and course materials over both command-line output and MCP stdio. It authenticates through Polinema's institutional single sign-on chain (SIAKAD, SLC/SPADA, and LMSSLC Moodle) using pure HTTP requests and HTML scraping.
+
+![polms CLI demo](https://raw.githubusercontent.com/hafidzrafi/lms-polinema-mcp/main/assets/demo.gif)
 
 ## Requirements
 
@@ -9,13 +13,13 @@ CLI and MCP server for LMS Polinema that exposes enrolled courses, assignments, 
 
 ## Setup
 
-Run the interactive setup wizard to verify your SIAKAD login, save credentials (`0600` JSON at `~/.lms_polinema/credentials.json`), and register the MCP server in detected clients (Claude Desktop, Claude Code, Grok Build / Cursor, Antigravity):
+Run the interactive setup wizard to verify your SIAKAD login, save credentials (`0600` JSON at `~/.lms_polinema/credentials.json`), register the MCP server in detected clients (Claude Desktop, Claude Code, Grok Build / Cursor, Antigravity), and optionally install `polms` onto your `PATH`:
 
 ```bash
 uvx polms@latest setup
 ```
 
-Pass `--dry-run` to preview changes without modifying client configs, or run `polms doctor` afterward to verify permissions, TLS, sessions, and client registration. Without `uv`, install via `pipx install polms` (or `pip install polms`) and run `polms setup`.
+To install or upgrade the `polms` CLI directly on your `PATH` (so you can run `polms courses` or `polms deadlines` without `uvx`), run `uv tool install polms` (and later `uv tool upgrade polms`). Pass `--dry-run` to `polms setup` to preview changes without modifying client configs, or run `polms doctor` afterward to verify permissions, TLS, sessions, and client registration. Without `uv`, install via `pipx install polms` (or `pip install polms`) and run `polms setup`.
 
 ## Manual MCP configuration
 
